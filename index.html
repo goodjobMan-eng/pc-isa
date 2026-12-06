@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PC 이사 도우미</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday 업무 도구
+   IDEA 이삿짐 상자 — 파일마다 상자 라벨(가져갈 것/남길 것/파기할 것)을 붙인다
+   PICTURE 상단의 상자 네 개, 각 상자에 담긴 파일 수·용량이 채워진다
+   COLOUR 흰 바탕, 먹색, 골판지 #c8894a, 초록 #1f7a4d, 파랑 #2756a8, 빨강 #c8322b
+   TYPE Gowun Dodum(제목) + Noto Sans KR
+   LAYOUT 위: 제목+단계 탭, 상자 네 개 가로 / 아래: 단계 화면. 폰은 상자 2x2 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16130f);--ink:light-dark(#1d1a16,#f2ede6);--mute:light-dark(#6b645b,#a99f93);--line:light-dark(#e6ded3,#3a332b);--panel:light-dark(#faf6f0,#211c17);--box:#c8894a;--take:#1f7a4d;--keep:#2756a8;--del:#c8322b;--und:#8a8177}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:400 clamp(32px,4.5vw,46px)/1.05 "Gowun Dodum",sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+h2{font:400 26px/1.2 "Gowun Dodum",sans-serif;margin:0 0 10px}
+.lead{color:var(--mute);margin:0 0 18px;max-width:62ch}
+.safe{display:inline-block;font-size:14px;color:var(--take);border:1px solid var(--take);border-radius:6px;padding:2px 8px;margin-bottom:14px}
+.boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.bx{position:relative;border-radius:6px;background:var(--box);color:#2a1a0b;padding:34px 14px 14px;min-height:130px;box-shadow:inset 0 -10px 0 rgba(0,0,0,.08)}
+.bx::before{content:"";position:absolute;left:46%;width:8%;top:0;height:28px;background:rgba(255,255,255,.35)}
+.bx .lab{background:#fffdf8;border-radius:3px;padding:8px 10px;border-left:6px solid var(--c)}
+.bx b{display:block;font-size:15px}.bx .n{font:800 26px/1.1 "Noto Sans KR";font-variant-numeric:tabular-nums}.bx small{color:#6b5a48}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0}
+.tab{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:10px 16px;font:600 15px "Noto Sans KR";cursor:pointer;min-height:44px}
+.tab[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button.b{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:9px 14px;font:600 15px "Noto Sans KR";cursor:pointer;min-height:42px}
+button.b:hover{border-color:var(--ink)}
+button.p{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.b:disabled{opacity:.45;cursor:not-allowed}
+input[type=search],select{font:16px "Noto Sans KR";padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:42px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{font-size:13px;border-radius:99px;padding:3px 10px;background:var(--bg);border:1px solid var(--line)}
+.scroll{overflow-x:auto;margin-top:12px;max-height:60vh;overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{position:sticky;top:0;background:var(--panel);font-weight:600;white-space:nowrap}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.path{color:var(--mute);font-size:12px;overflow-wrap:anywhere}
+.risk{color:var(--del);font-weight:600;font-size:12px;white-space:nowrap}
+.bk{display:flex;gap:3px}
+.bk button{border:1px solid var(--line);background:var(--bg);color:var(--mute);border-radius:6px;padding:4px 7px;font:600 12px "Noto Sans KR";cursor:pointer;white-space:nowrap}
+.bk button.on{color:#fff;border-color:transparent;background:var(--c)}
+.note{font-size:14px;color:var(--mute)}
+.warn{border-left:5px solid var(--del);background:color-mix(in srgb,var(--del) 8%,var(--bg));padding:12px 14px;border-radius:6px;margin:12px 0}
+.ok{border-left:5px solid var(--take);background:color-mix(in srgb,var(--take) 8%,var(--bg));padding:12px 14px;border-radius:6px;margin:12px 0}
+.bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;width:0;background:var(--take);transition:width .2s}
+.ck{list-style:none;padding:0;margin:0}
+.ck li{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ck input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--take)}
+.ck h3{font-size:16px;margin:0}.ck p{margin:2px 0 0;font-size:14px;color:var(--mute)}
+.ck li.done h3{text-decoration:line-through;color:var(--mute)}
+.grp{font:400 20px "Gowun Dodum";margin:18px 0 4px}
+.empty{padding:28px;text-align:center;color:var(--mute)}
+@media(max-width:700px){.boxes{grid-template-columns:repeat(2,minmax(0,1fr))}.hide-s{display:none}}
+</style>
+</head>
+<body>
+<div class="band"><div class="wrap">
+  <h1>PC 이사 도우미</h1>
+  <p class="lead">학년말 교실 PC를 비우기 전에 파일을 찾고, 상자에 나눠 담고, 백업한 뒤, 안전하게 지우는 순서를 도와줍니다.</p>
+  <span class="safe">파일은 이 PC 밖으로 나가지 않아요. 브라우저 안에서만 읽습니다.</span>
+  <div class="boxes" id="boxes"></div>
+  <div class="tabs" role="tablist" id="tabs"></div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap" id="view"></div></div>
+
+<input type="file" id="dirInput" webkitdirectory multiple hidden>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+const BUCKETS={take:{name:'가져갈 것',c:'var(--take)',desc:'수업자료·내가 만든 양식'},keep:{name:'학교에 남길 것',c:'var(--keep)',desc:'업무 인계자료'},del:{name:'파기할 것',c:'var(--del)',desc:'학생 개인정보 등'},und:{name:'아직 미정',c:'var(--und)',desc:'분류 전'}};
+const CATS={hwp:['hwp','hwpx','hwt','show','cell'],office:['doc','docx','xls','xlsx','xlsm','csv','ppt','pptx'],pdf:['pdf'],img:['jpg','jpeg','png','gif','heic','bmp','webp'],video:['mp4','mov','avi','wmv','mkv'],audio:['mp3','wav','m4a'],zip:['zip','7z','egg','alz','rar'],cert:['der','key','pfx','p12']};
+const CATNAME={hwp:'한글',office:'오피스',pdf:'PDF',img:'사진',video:'동영상',audio:'소리',zip:'압축',cert:'인증서',etc:'기타'};
+const RISK=['명렬','명단','상담','성적','생활기록','학생부','출석','연락처','전화번호','주소','가정환경','기초조사','개인정보','주민','동의서','건강','관찰','누가기록','학부모','진단','심리','행발','교우','학적','장학','돌봄','방과후 신청','수행평가','평가결과','통지표','생기부'];
+const SKIP=/^(appdata|node_modules|\.git|\$recycle\.bin|system volume information|windows|program files.*)$/i;
+const STEPS=['1. 찾기','2. 분류','3. 백업','4. 지우기'];
+const CHECK=[
+ ['정리 전 확인',[
+  ['백업한 파일을 실제로 열어 봤나요?','USB·외장하드에 복사한 파일 중 몇 개를 열어 깨지지 않았는지 확인합니다.'],
+  ['학교에 남길 자료를 넘겼나요?','업무 인계자료를 공유폴더나 후임 선생님께 전달합니다.']]],
+ ['인증서와 로그인',[
+  ['인증서를 옮기고 PC에서 삭제','C:\\GPKI, NPKI 폴더의 인증서를 USB로 옮긴 뒤 PC에서는 지웁니다. 계정을 지워도 GPKI 폴더는 남습니다.'],
+  ['크롬·엣지 동기화 해제와 로그아웃','설정 > 프로필에서 동기화를 끄고 로그아웃합니다. 저장된 비밀번호도 확인하세요.'],
+  ['구글 드라이브·원드라이브 로그아웃','웹과 PC 앱 모두 로그아웃하고 동기화 폴더 연결을 해제합니다.'],
+  ['메신저·카카오톡 로그아웃','교육청 메신저와 카카오톡 PC 버전에서 로그아웃합니다. 받은 파일 폴더를 바꿔 썼다면 그 폴더도 확인하세요.']]],
+ ['Windows 계정 바꾸기',[
+  ['새 계정 만들기','설정 > 계정 > 기타 사용자 > 계정 추가 > "이 사람의 로그인 정보가 없습니다" > "Microsoft 계정 없이 사용자 추가".'],
+  ['새 계정을 관리자로 변경','기타 사용자 목록에서 새 계정 > 계정 유형 변경 > 관리자.'],
+  ['새 계정으로 로그인','기존 계정에서 로그아웃하고 새 계정으로 로그인해 초기 설정을 마칩니다.'],
+  ['기존 계정 삭제 (되돌릴 수 없음)','설정 > 계정 > 기타 사용자에서 기존 계정 > 제거 > "계정 및 데이터 삭제". 바탕화면·문서·다운로드·브라우저 기록이 함께 지워집니다.']]],
+ ['마무리',[
+  ['D드라이브 등 다른 드라이브 정리','계정 삭제로 지워지지 않으니, "파기할 것" 목록을 보고 직접 지웁니다.'],
+  ['휴지통 비우기','마지막으로 휴지통을 비웁니다.'],
+  ['권한이 막히면 정보 담당에게 문의','학교 PC 정책상 계정 삭제가 막혀 있을 수 있습니다.']]]];
+
+let files=[],step=0,filt={q:'',cat:'all',bucket:'all',risk:false,sort:'risk'},sel=new Set(),destHandle=null;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(0)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':(b/1073741824).toFixed(2)+' GB';
+const day=t=>{const d=new Date(t);return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('pcisa_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('pcisa_'+k,JSON.stringify(v))}catch(e){}}};
+let saved=store.get('buckets',{}),checks=store.get('checks',{});
+const catOf=ext=>{for(const k in CATS)if(CATS[k].includes(ext))return k;return 'etc'};
+const riskOf=name=>RISK.filter(w=>name.includes(w));
+const canPick=()=>'showDirectoryPicker' in window;
+
+function addFile(file,path){
+  const name=file.name,ext=(name.split('.').pop()||'').toLowerCase();
+  if(/^(desktop\.ini|thumbs\.db|~\$)/i.test(name))return;
+  const risk=riskOf(name),id=path;
+  if(files.some(f=>f.id===id))return;
+  files.push({id,name,path,ext,size:file.size,mtime:file.lastModified,file,cat:catOf(ext),risk,bucket:saved[id]||(risk.length?'del':'und')});
+}
+async function walk(dir,prefix){
+  for await(const [n,h] of dir.entries()){
+    if(h.kind==='directory'){if(!SKIP.test(n))await walk(h,prefix+'/'+n)}
+    else{try{addFile(await h.getFile(),prefix+'/'+n)}catch(e){}}
+  }
+}
+async function pickFolder(){
+  if(canPick()){
+    try{const d=await window.showDirectoryPicker({id:'src',mode:'read'});setBusy('폴더를 살펴보는 중…');await walk(d,d.name);done();return}
+    catch(e){if(e.name==='AbortError')return}
+  }
+  $('#dirInput').click();
+}
+$('#dirInput').addEventListener('change',e=>{
+  for(const f of e.target.files){const p=f.webkitRelativePath||f.name;if(p.split('/').some(s=>SKIP.test(s)))continue;addFile(f,p)}
+  e.target.value='';done();
+});
+function setBusy(t){$('#view').innerHTML=`<div class="panel empty">${esc(t)}</div>`}
+function done(){step=files.length?1:0;render()}
+
+function setBucket(ids,b){for(const id of ids){const f=files.find(x=>x.id===id);if(f){f.bucket=b;saved[id]=b}}store.set('buckets',saved);render()}
+
+function boxes(){
+  $('#boxes').innerHTML=Object.entries(BUCKETS).map(([k,v])=>{
+    const fs=files.filter(f=>f.bucket===k),sz=fs.reduce((a,f)=>a+f.size,0);
+    return `<div class="bx" style="--c:${v.c}"><div class="lab"><b>${v.name}</b><span class="n">${fs.length}</span> <small>개 · ${fmt(sz)}</small><br><small>${v.desc}</small></div></div>`}).join('');
+  $('#tabs').innerHTML=STEPS.map((s,i)=>`<button class="tab" role="tab" aria-selected="${i===step}" data-s="${i}">${s}</button>`).join('');
+}
+
+function viewFind(){
+  const n=files.length,sz=files.reduce((a,f)=>a+f.size,0);
+  return `<div class="panel"><h2>1. 찾기 — 정리할 폴더를 고르세요</h2>
+  <p class="note">아래 폴더를 하나씩 추가하세요. 하위 폴더까지 모두 살펴봅니다. AppData·Windows 같은 시스템 폴더는 건너뜁니다.</p>
+  <div class="chips">${['바탕화면','문서','다운로드','사진','동영상','메신저 받은 파일','카카오톡 받은 파일','D드라이브'].map(x=>`<span class="chip">${x}</span>`).join('')}</div>
+  <div class="row"><button class="b p" id="add">폴더 추가</button>${n?`<button class="b" id="reset">목록 비우기</button>`:''}</div>
+  ${n?`<div class="ok">지금까지 파일 <b>${n.toLocaleString()}</b>개, ${fmt(sz)}를 찾았어요. 개인정보로 보이는 파일 <b>${files.filter(f=>f.risk.length).length}</b>개는 '파기할 것'에 먼저 넣어 두었습니다. 폴더를 더 추가하거나 2단계로 넘어가세요.</div><button class="b p" data-go="1">2. 분류로 →</button>`:''}
+  <p class="note" style="margin-top:14px">한글 최근 문서 목록, 브라우저 즐겨찾기(내보내기)도 따로 챙기세요. 빠르게 찾으려면 Everything 프로그램에서 *.hwp, *.hwpx, *.xlsx 로 검색하면 좋습니다.</p></div>`;
+}
+
+function visible(){
+  let r=files.filter(f=>(filt.cat==='all'||f.cat===filt.cat)&&(filt.bucket==='all'||f.bucket===filt.bucket)&&(!filt.risk||f.risk.length)&&(!filt.q||f.path.toLowerCase().includes(filt.q.toLowerCase())));
+  const s={risk:(a,b)=>b.risk.length-a.risk.length||b.mtime-a.mtime,size:(a,b)=>b.size-a.size,date:(a,b)=>b.mtime-a.mtime,name:(a,b)=>a.name.localeCompare(b.name,'ko')}[filt.sort];
+  return r.sort(s);
+}
+function viewSort(){
+  if(!files.length)return `<div class="panel empty">먼저 1단계에서 폴더를 추가하세요.</div>`;
+  const v=visible(),shown=v.slice(0,500);
+  const opt=(o,cur)=>Object.entries(o).map(([k,n])=>`<option value="${k}"${k===cur?' selected':''}>${n}</option>`).join('');
+  return `<div class="panel"><h2>2. 분류 — 상자에 나눠 담기</h2>
+  <p class="note">파일마다 라벨을 누르거나, 여러 개를 체크한 뒤 한꺼번에 담으세요. 빨간 표시는 파일 이름에 개인정보 관련 낱말이 있다는 뜻이에요. 학생 개인정보 파일은 개인 USB로 가져가지 말고 학교 지침에 따라 파기합니다.</p>
+  <div class="row">
+   <input type="search" id="q" placeholder="파일 이름·경로 검색" value="${esc(filt.q)}">
+   <select id="cat">${opt({all:'모든 종류',...CATNAME},filt.cat)}</select>
+   <select id="bucket">${opt({all:'모든 상자',...Object.fromEntries(Object.entries(BUCKETS).map(([k,x])=>[k,x.name]))},filt.bucket)}</select>
+   <select id="sort">${opt({risk:'개인정보 의심 먼저',size:'큰 파일 먼저',date:'최근 파일 먼저',name:'이름순'},filt.sort)}</select>
+   <label class="row" style="gap:6px"><input type="checkbox" id="risk"${filt.risk?' checked':''}> 개인정보 의심만</label>
+  </div>
+  <div class="row" style="margin-top:10px"><span class="note">${v.length.toLocaleString()}개${v.length>500?' (앞 500개 표시)':''} · 선택 ${sel.size}개 →</span>
+   ${Object.entries(BUCKETS).map(([k,b])=>`<button class="b" data-bulk="${k}" ${sel.size?'':'disabled'} style="border-color:${b.c}">${b.name}</button>`).join('')}</div>
+  <div class="scroll"><table><thead><tr><th><input type="checkbox" id="all" aria-label="보이는 파일 모두 선택"></th><th>파일</th><th class="hide-s">종류</th><th>크기</th><th class="hide-s">수정일</th><th>상자</th></tr></thead><tbody>
+  ${shown.map(f=>`<tr><td><input type="checkbox" data-sel="${esc(f.id)}"${sel.has(f.id)?' checked':''}></td>
+   <td><div>${esc(f.name)}</div><div class="path">${esc(f.path)}</div>${f.risk.length?`<div class="risk">개인정보 의심: ${esc(f.risk.join(', '))}</div>`:''}</td>
+   <td class="hide-s">${CATNAME[f.cat]}</td><td class="num">${fmt(f.size)}</td><td class="num hide-s">${day(f.mtime)}</td>
+   <td><div class="bk">${Object.entries(BUCKETS).filter(([k])=>k!=='und').map(([k,b])=>`<button style="--c:${b.c}" class="${f.bucket===k?'on':''}" data-b="${k}" data-id="${esc(f.id)}">${b.name.split(' ')[0].replace('학교에','남김')}</button>`).join('')}</div></td></tr>`).join('')||`<tr><td colspan="6" class="empty">조건에 맞는 파일이 없어요.</td></tr>`}
+  </tbody></table></div>
+  <div class="row" style="margin-top:12px"><button class="b" id="csv">파일 목록 CSV 저장</button><button class="b p" data-go="2">3. 백업으로 →</button></div></div>`;
+}
+
+function viewBackup(){
+  const take=files.filter(f=>f.bucket==='take'),keep=files.filter(f=>f.bucket==='keep');
+  const und=files.filter(f=>f.bucket==='und').length;
+  const tot=[...take,...keep].reduce((a,f)=>a+f.size,0);
+  return `<div class="panel"><h2>3. 백업 — 상자째로 옮기기</h2>
+  ${und?`<div class="warn">아직 분류하지 않은 파일이 ${und}개 있어요. 2단계에서 먼저 정리하세요.</div>`:''}
+  <p>'가져갈 것' ${take.length}개와 '학교에 남길 것' ${keep.length}개, 모두 ${fmt(tot)}를 복사합니다. 백업 위치에 <b>가져갈것</b>, <b>학교에남길것</b> 폴더가 따로 만들어지고 원래 폴더 구조는 그대로 유지됩니다. '파기할 것'은 복사하지 않아요.</p>
+  <div class="row">
+   <button class="b p" id="toFolder" ${canPick()&&tot?'':'disabled'}>USB·외장하드 폴더로 복사</button>
+   <button class="b" id="toZip" ${tot?'':'disabled'}>ZIP으로 내려받기</button>
+  </div>
+  ${canPick()?'':'<p class="note">이 브라우저는 폴더 복사를 지원하지 않아 ZIP만 쓸 수 있어요. 크롬이나 엣지에서 열면 폴더로 바로 복사됩니다.</p>'}
+  <p class="note">ZIP은 용량이 크면(약 2GB 이상) 실패할 수 있어요. 큰 동영상은 직접 복사하세요.</p>
+  <div id="prog" hidden><div class="bar"><i id="pbar"></i></div><div class="note" id="ptxt"></div></div>
+  <div id="result"></div>
+  <button class="b p" data-go="3" style="margin-top:10px">4. 지우기로 →</button></div>`;
+}
+
+async function copyToFolder(){
+  let dest;try{dest=await window.showDirectoryPicker({id:'dest',mode:'readwrite'})}catch(e){return}
+  const list=files.filter(f=>f.bucket==='take'||f.bucket==='keep');
+  progress(0,list.length);let ok=0,fail=[];
+  for(const [i,f] of list.entries()){
+    try{
+      let d=await dest.getDirectoryHandle(f.bucket==='take'?'가져갈것':'학교에남길것',{create:true});
+      const parts=f.path.split('/');parts.pop();
+      for(const p of parts)d=await d.getDirectoryHandle(p,{create:true});
+      const fh=await d.getFileHandle(f.name,{create:true}),w=await fh.createWritable();
+      await w.write(f.file);await w.close();
+      const back=await fh.getFile();
+      if(back.size===f.size)ok++;else fail.push(f.path);
+    }catch(e){fail.push(f.path)}
+    progress(i+1,list.length);
+  }
+  report(ok,fail,`'${dest.name}' 폴더`);
+}
+async function copyToZip(){
+  if(!window.JSZip){$('#result').innerHTML='<div class="warn">ZIP 도구를 불러오지 못했어요. 인터넷 연결을 확인하세요.</div>';return}
+  const zip=new JSZip(),list=files.filter(f=>f.bucket==='take'||f.bucket==='keep');
+  for(const f of list)zip.file((f.bucket==='take'?'가져갈것/':'학교에남길것/')+f.path,f.file);
+  progress(0,100);
+  const blob=await zip.generateAsync({type:'blob',streamFiles:true},m=>progress(Math.round(m.percent),100,'압축'));
+  save(blob,`PC백업_${day(Date.now()).replace(/\./g,'')}.zip`);
+  report(list.length,[],'ZIP 파일');
+}
+function progress(n,t,w='복사'){$('#prog').hidden=false;$('#pbar').style.width=(t?n/t*100:0)+'%';$('#ptxt').textContent=`${w} 중 ${n} / ${t}`}
+function report(ok,fail,where){
+  $('#result').innerHTML=(ok?`<div class="ok">${ok}개를 ${esc(where)}에 옮겼어요. 그중 몇 개를 실제로 열어 보고 4단계로 넘어가세요.</div>`:'')+
+   (fail.length?`<div class="warn">${fail.length}개는 복사하지 못했어요. 직접 복사하세요.<div class="path">${fail.slice(0,30).map(esc).join('<br>')}</div></div>`:'');
+  store.set('backedUp',Date.now());
+}
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+function csv(){
+  const rows=[['상자','파일 이름','경로','종류','크기(바이트)','수정일','개인정보 의심 낱말']].concat(files.map(f=>[BUCKETS[f.bucket].name,f.name,f.path,CATNAME[f.cat],f.size,day(f.mtime),f.risk.join(' ')]));
+  save(new Blob(['\ufeff'+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n')],{type:'text/csv'}),'PC파일목록.csv');
+}
+
+function viewDelete(){
+  const del=files.filter(f=>f.bucket==='del'),backed=store.get('backedUp',0);
+  let i=0;
+  return `<div class="panel"><h2>4. 지우기 — 되돌릴 수 없으니 순서대로</h2>
+  ${backed?'':'<div class="warn">아직 3단계 백업 기록이 없어요. 백업부터 하세요.</div>'}
+  <p class="note">이 앱은 파일을 직접 지우지 않아요. 아래 순서대로 하면 바탕화면·문서·다운로드·브라우저 기록이 Windows 계정과 함께 한 번에 지워집니다.</p>
+  ${CHECK.map(([g,items])=>`<div class="grp">${g}</div><ul class="ck">${items.map(([t,d])=>{const k='c'+(i++);return `<li class="${checks[k]?'done':''}"><input type="checkbox" id="${k}" data-ck="${k}"${checks[k]?' checked':''}><label for="${k}"><h3>${t}</h3><p>${d}</p></label></li>`}).join('')}</ul>`).join('')}
+  <div class="grp">'파기할 것' 목록 (${del.length}개)</div>
+  <p class="note">C드라이브 사용자 폴더에 있던 파일은 계정 삭제로 함께 지워지고, D드라이브 등에 있던 파일은 직접 지우세요.</p>
+  ${del.length?`<div class="scroll" style="max-height:40vh"><table><tbody>${del.map(f=>`<tr><td>${esc(f.name)}<div class="path">${esc(f.path)}</div></td><td class="num">${fmt(f.size)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">없음</p>'}
+  <div class="row" style="margin-top:12px"><button class="b" id="resetCk">체크 초기화</button></div></div>`;
+}
+
+function render(){
+  boxes();
+  $('#view').innerHTML=[viewFind,viewSort,viewBackup,viewDelete][step]();
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,[data-ck]');if(!t)return;
+  if(t.dataset.s){step=+t.dataset.s;render()}
+  else if(t.dataset.go){step=+t.dataset.go;render();scrollTo({top:0,behavior:'smooth'})}
+  else if(t.id==='add')pickFolder();
+  else if(t.id==='reset'){files=[];sel.clear();render()}
+  else if(t.dataset.b)setBucket([t.dataset.id],t.dataset.b);
+  else if(t.dataset.bulk){setBucket([...sel],t.dataset.bulk);sel.clear();render()}
+  else if(t.id==='csv')csv();
+  else if(t.id==='toFolder')copyToFolder();
+  else if(t.id==='toZip')copyToZip();
+  else if(t.id==='resetCk'){checks={};store.set('checks',checks);render()}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.sel!==undefined){t.checked?sel.add(t.dataset.sel):sel.delete(t.dataset.sel);render()}
+  else if(t.id==='all'){visible().slice(0,500).forEach(f=>t.checked?sel.add(f.id):sel.delete(f.id));render()}
+  else if(['cat','bucket','sort'].includes(t.id)){filt[t.id]=t.value;render()}
+  else if(t.id==='risk'){filt.risk=t.checked;render()}
+  else if(t.dataset.ck){checks[t.dataset.ck]=t.checked;store.set('checks',checks);t.closest('li').classList.toggle('done',t.checked)}
+});
+let qt;document.addEventListener('input',e=>{if(e.target.id==='q'){clearTimeout(qt);qt=setTimeout(()=>{filt.q=e.target.value;render();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)}});
+render();
+}
+</script>
+</body>
+</html>
