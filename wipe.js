@@ -7,7 +7,7 @@
   'use strict';
 
   const ITEMS = {
-    cert: { name: '인증서 (GPKI·NPKI)', desc: 'USB에 복사하고 확인한 뒤 PC에서 지워요. 다른 선생님 인증서가 같이 있을 수 있으니 목록을 보고 고르세요.', on: true },
+    cert: { name: '인증서 (GPKI·EPKI·NPKI 등)', desc: 'C:\\GPKI처럼 드라이브 맨 위에 있는 인증서 폴더와 사용자 폴더의 NPKI를 찾아, USB에 복사하고 확인한 뒤 PC에서 지워요. 다른 선생님 인증서가 같이 있을 수 있으니 목록을 보고 고르세요.', on: true },
     browser: { name: '브라우저 기록·로그인 (크롬·엣지·웨일)', desc: '저장된 비밀번호, 로그인, 방문 기록, 즐겨찾기가 모두 지워져요. 즐겨찾기는 먼저 내보내세요. 브라우저를 모두 닫아야 해요.', on: true },
     google: { name: '구글 계정 (드라이브 앱·크롬 로그인)', desc: 'PC용 구글 드라이브 앱의 계정 연결·캐시를 지우고, 크롬의 구글 로그인을 지워요. 드라이브 앱에서 먼저 "계정 연결 해제"를 하세요. 클라우드에 있는 파일은 지우지 않아요.', on: true },
     kakao: { name: '카카오톡 PC 로그인·대화 기록', desc: '카카오톡 PC 버전의 로그인 정보와 대화 기록을 지워요.', on: true },
@@ -104,11 +104,21 @@ if (-not (Ask '백업을 끝냈고, 계속할까요?')) { Say '그만둡니다.'
 # ---------- 1. 인증서 ----------
 if ($Opt.Cert) {
   Say ''; Say '--- 1. 인증서 ---' 'Cyan'
-  $certDirs = @('C:\GPKI', (Join-Path $Home_ 'AppData\LocalLow\NPKI'), 'C:\NPKI') | Where-Object { Test-Path -LiteralPath $_ }
-  if (-not $certDirs) { Say '  인증서 폴더가 없어요.' }
+  $usb = $Opt.Usb
+  if (-not $usb) { $usb = (Read-Host '  인증서를 복사할 USB 드라이브 문자 (예: E). 이미 USB에 옮겼으면 그냥 Enter').Trim().ToUpper() }
+  # 하드디스크(고정 드라이브) 맨 위의 인증서 폴더 + 사용자 폴더의 NPKI. 백업용 USB·외장하드와 '인증서백업' 폴더는 뺀다
+  $certRe = '^(GPKI|EPKI|NPKI|SignKorea|yessign|KICA|CrossCert|TradeSign)$|인증서'
+  $certDirs = @()
+  foreach ($dv in [IO.DriveInfo]::GetDrives()) {
+    if ($dv.DriveType -ne 'Fixed' -or -not $dv.IsReady) { continue }
+    if ($usb -and $dv.Name.StartsWith("$($usb):")) { continue }
+    $certDirs += @(Get-ChildItem -LiteralPath $dv.RootDirectory.FullName -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $certRe -and $_.Name -notmatch '^인증서백업' } | ForEach-Object { $_.FullName })
+  }
+  $certDirs += @((Join-Path $Home_ 'AppData\LocalLow\NPKI'), (Join-Path $Roam 'NPKI') | Where-Object { Test-Path -LiteralPath $_ })
+  if (-not $certDirs.Count) { Say '  인증서 폴더를 찾지 못했어요.' }
   else {
-    $usb = $Opt.Usb
-    if (-not $usb) { $usb = (Read-Host '  인증서를 복사할 USB 드라이브 문자 (예: E). 이미 USB에 옮겼으면 그냥 Enter').Trim().ToUpper() }
+    Say '  찾은 인증서 폴더:' 'White'
+    $certDirs | ForEach-Object { Say "    $_" }
     foreach ($d in $certDirs) {
       Say ''
       Say "  [인증서] $d" 'White'
@@ -118,6 +128,7 @@ if ($Opt.Cert) {
       if ($usb) {
         $dest = "$($usb):\인증서백업_$(Get-Date -Format yyyyMMdd)"
         if (-not (Test-Path "$($usb):\")) { Say "  $($usb): 드라이브가 없어요. 이 폴더는 지우지 않습니다." 'Red'; continue }
+        $dest = Join-Path $dest ($d -replace '[:\\]+', '_')
         if (CopyVerify $d $dest) { Say "  $dest 에 복사하고 확인했어요." 'Green' }
         else { Say '  USB 복사를 확인하지 못했어요. 이 폴더는 지우지 않습니다.' 'Red'; continue }
       } else {
