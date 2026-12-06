@@ -9,6 +9,7 @@
   const ITEMS = {
     cert: { name: '인증서 (GPKI·NPKI)', desc: 'USB에 복사하고 확인한 뒤 PC에서 지워요. 다른 선생님 인증서가 같이 있을 수 있으니 목록을 보고 고르세요.', on: true },
     browser: { name: '브라우저 기록·로그인 (크롬·엣지·웨일)', desc: '저장된 비밀번호, 로그인, 방문 기록, 즐겨찾기가 모두 지워져요. 즐겨찾기는 먼저 내보내세요. 브라우저를 모두 닫아야 해요.', on: true },
+    google: { name: '구글 계정 (드라이브 앱·크롬 로그인)', desc: 'PC용 구글 드라이브 앱의 계정 연결·캐시를 지우고, 크롬의 구글 로그인을 지워요. 드라이브 앱에서 먼저 "계정 연결 해제"를 하세요. 클라우드에 있는 파일은 지우지 않아요.', on: true },
     kakao: { name: '카카오톡 PC 로그인·대화 기록', desc: '카카오톡 PC 버전의 로그인 정보와 대화 기록을 지워요. 받은 파일 폴더는 따로 물어봐요.', on: true },
     recent: { name: '최근 문서 목록', desc: '파일 탐색기·시작 메뉴의 최근 문서 기록(파일 이름이 남음)을 지워요. 파일 자체는 지우지 않아요.', on: true },
     cred: { name: 'Windows에 저장된 비밀번호', desc: '자격 증명 관리자에 저장된 네트워크 드라이브·프로그램 비밀번호를 지워요.', on: true },
@@ -33,7 +34,7 @@
       '# 지운 파일은 휴지통으로 가지 않으며 되돌릴 수 없습니다.',
       '',
       '$Opt = @{',
-      '  Cert = ' + flag('cert') + '; Browser = ' + flag('browser') + '; Kakao = ' + flag('kakao') + '; Recent = ' + flag('recent'),
+      '  Cert = ' + flag('cert') + '; Browser = ' + flag('browser') + '; Google = ' + flag('google') + '; Kakao = ' + flag('kakao') + '; Recent = ' + flag('recent'),
       '  Cred = ' + flag('cred') + '; Recycle = ' + flag('recycle') + '; Wipe = ' + flag('wipe'),
       '  Usb = ' + q(usb) + '; WipeDrive = ' + q(wipeDrive),
       '}',
@@ -142,6 +143,23 @@ if ($Opt.Browser) {
   }
 }
 
+# ---------- 2-1. 구글 계정 ----------
+if ($Opt.Google) {
+  Say ''; Say '--- 2-1. 구글 계정 ---' 'Cyan'
+  $drive = Join-Path $Local 'Google\DriveFS'
+  if (Test-Path -LiteralPath $drive) {
+    Say '  PC용 구글 드라이브 앱이 있어요. 앱 설정에서 "계정 연결 해제"를 먼저 하는 것이 가장 안전해요.' 'Yellow'
+    Say '  클라우드(drive.google.com)에 있는 파일은 지우지 않아요.' 'Yellow'
+    if (WaitClosed '구글 드라이브 앱' @('GoogleDriveFS')) { Offer '구글 드라이브 앱 계정·캐시' $drive }
+  } else { Say '  PC용 구글 드라이브 앱 기록이 없어요.' }
+  $chrome = Join-Path $Local 'Google\Chrome\User Data'
+  if (-not $Opt.Browser -and (Test-Path -LiteralPath $chrome)) {
+    Say '  크롬에 로그인한 구글 계정은 크롬 사용자 데이터를 지워야 함께 지워져요.'
+    if (WaitClosed '크롬' @('chrome')) { Offer '크롬 구글 로그인·기록·비밀번호' $chrome }
+  } elseif (Test-Path -LiteralPath $chrome) { Say '  크롬 구글 로그인은 2번 브라우저 항목에서 함께 지워요.' }
+  Say '  Windows 설정 > 계정 > 이메일 및 계정에 구글 계정이 있으면 직접 제거하세요.' 'Yellow'
+}
+
 # ---------- 3. 카카오톡 ----------
 if ($Opt.Kakao) {
   Say ''; Say '--- 3. 카카오톡 PC ---' 'Cyan'
@@ -215,6 +233,7 @@ Say ''
 Say ("끝났어요. 성공 {0}개, 실패 {1}개" -f $ok, $fail) 'Cyan'
 if ($fail) { Say '못 지운 것은 사용 중이거나 권한이 없는 경우예요. 프로그램을 닫거나 정보 담당 선생님께 문의하세요.' 'Yellow' }
 Say '이 스크립트 파일도 지우고, 다운로드 폴더와 휴지통을 확인하세요.'
+if ($Opt.Google) { Say '마지막으로 휴대폰에서 구글 계정 > 보안 > 내 기기(myaccount.google.com/device-activity)에 들어가 이 PC를 로그아웃하세요.' 'Yellow' }
 Read-Host 'Enter를 누르면 닫혀요'
 `);
     return L.join('\r\n');
