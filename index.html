@@ -134,7 +134,7 @@ const CHECK=[
   ['구글 드라이브·원드라이브 로그아웃','웹과 PC 앱 모두 로그아웃하고, PC용 드라이브 앱은 설정에서 "계정 연결 해제"를 합니다.'],
   ['Windows에 등록한 구글 계정 제거','설정 > 계정 > 이메일 및 계정에서 구글 계정(메일·일정 앱용)을 제거합니다.'],
   ['휴대폰에서 이 PC 로그아웃','구글 계정 > 보안 > 내 기기(myaccount.google.com/device-activity)에서 학교 PC를 찾아 로그아웃합니다. PC를 떠난 뒤에도 할 수 있어 가장 확실해요.'],
-  ['메신저·카카오톡 로그아웃','교육청 메신저와 카카오톡 PC 버전에서 로그아웃합니다. 받은 파일 폴더를 바꿔 썼다면 그 폴더도 확인하세요.']]],
+  ['메신저·카카오톡 로그아웃','교육청 메신저와 카카오톡 PC 버전에서 로그아웃합니다. 내 문서의 메신저 폴더와 "카카오톡 받은 파일" 폴더는 백업한 뒤 지웁니다.']]],
  ['Windows 계정 바꾸기',[
   ['새 계정 만들기','설정 > 계정 > 기타 사용자 > 계정 추가 > "이 사람의 로그인 정보가 없습니다" > "Microsoft 계정 없이 사용자 추가".'],
   ['새 계정을 관리자로 변경','기타 사용자 목록에서 새 계정 > 계정 유형 변경 > 관리자.'],
@@ -241,13 +241,23 @@ function boxes(){
   $('#tabs').innerHTML=STEPS.map((s,i)=>`<button class="tab" role="tab" aria-selected="${i===step}" data-s="${i}">${s}</button>`).join('');
 }
 
+// 내 문서의 교육청 메신저·카카오톡 받은 파일 폴더를 찾았는지 알려 준다
+const MSG_RE=/메신저|messenger|쿨메|coolmsg|카카오톡|kakaotalk|받은\s?파일/i;
+function msgNote(){
+  const dirs={};
+  for(const f of files){const seg=f.path.split('/').slice(0,-1),i=seg.findIndex(x=>MSG_RE.test(x));if(i>=0){const k=seg.slice(0,i+1).join('/');dirs[k]=(dirs[k]||0)+1}}
+  const ks=Object.keys(dirs);
+  return ks.length?`<div class="ok">메신저·카카오톡 받은 파일 폴더 ${ks.length}곳에서 ${ks.reduce((a,k)=>a+dirs[k],0)}개를 찾았어요.<div class="path">${ks.map(k=>esc(k)+' ('+dirs[k]+'개)').join('<br>')}</div></div>`
+   :`<div class="warn">아직 메신저·카카오톡 받은 파일 폴더가 없어요. <b>내 문서</b> 안의 교육청 메신저 폴더와 '카카오톡 받은 파일' 폴더도 추가하세요. 받은 공문·명렬표가 많이 쌓이는 곳이에요.</div>`;
+}
 function viewFind(){
   const n=files.length,sz=files.reduce((a,f)=>a+f.size,0);
   return `<div class="panel"><h2>1. 찾기 — 정리할 폴더를 고르세요</h2>
   <p class="note">아래 폴더를 하나씩 추가하세요. 하위 폴더까지 모두 살펴봅니다. AppData·Windows 같은 시스템 폴더는 건너뜁니다.</p>
-  <div class="chips">${['바탕화면','문서','다운로드','사진','동영상','메신저 받은 파일','카카오톡 받은 파일','D드라이브'].map(x=>`<span class="chip">${x}</span>`).join('')}</div>
+  <div class="chips">${['바탕화면','문서','다운로드','사진','동영상','내 문서 › 교육청 메신저 폴더','내 문서 › 카카오톡 받은 파일','D드라이브'].map(x=>`<span class="chip">${x}</span>`).join('')}</div>
   <div class="row"><button class="b p" id="add">폴더 추가</button>${n?`<button class="b" id="reset">목록 비우기</button>`:''}</div>
   ${n?`<div class="ok">지금까지 파일 <b>${n.toLocaleString()}</b>개, ${fmt(sz)}를 찾았어요. 파일 이름이나 내용에서 개인정보가 보이는 파일 <b>${files.filter(isRisky).length}</b>개는 '파기할 것'에 먼저 넣어 두었습니다. 내용 검사가 끝나면 아래에 종류별로 정리돼요.</div><button class="b p" data-go="1">2. 정리로 →</button>`:''}
+  ${n?msgNote():''}
   ${foundSummary()}
   <p class="note" style="margin-top:14px">사진·동영상 속 얼굴과 글자, 압축 파일 안쪽, 옛 엑셀(.xls) 숫자 칸은 검사하지 못해요. 직접 확인하세요.</p>
   <p class="note">한글 최근 문서 목록, 브라우저 즐겨찾기(내보내기)도 따로 챙기세요. 빠르게 찾으려면 Everything 프로그램에서 *.hwp, *.hwpx, *.xlsx 로 검색하면 좋습니다.</p></div>`;

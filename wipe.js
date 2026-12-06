@@ -10,7 +10,8 @@
     cert: { name: '인증서 (GPKI·NPKI)', desc: 'USB에 복사하고 확인한 뒤 PC에서 지워요. 다른 선생님 인증서가 같이 있을 수 있으니 목록을 보고 고르세요.', on: true },
     browser: { name: '브라우저 기록·로그인 (크롬·엣지·웨일)', desc: '저장된 비밀번호, 로그인, 방문 기록, 즐겨찾기가 모두 지워져요. 즐겨찾기는 먼저 내보내세요. 브라우저를 모두 닫아야 해요.', on: true },
     google: { name: '구글 계정 (드라이브 앱·크롬 로그인)', desc: 'PC용 구글 드라이브 앱의 계정 연결·캐시를 지우고, 크롬의 구글 로그인을 지워요. 드라이브 앱에서 먼저 "계정 연결 해제"를 하세요. 클라우드에 있는 파일은 지우지 않아요.', on: true },
-    kakao: { name: '카카오톡 PC 로그인·대화 기록', desc: '카카오톡 PC 버전의 로그인 정보와 대화 기록을 지워요. 받은 파일 폴더는 따로 물어봐요.', on: true },
+    kakao: { name: '카카오톡 PC 로그인·대화 기록', desc: '카카오톡 PC 버전의 로그인 정보와 대화 기록을 지워요.', on: true },
+    msgFiles: { name: '메신저·카카오톡 받은 파일 폴더 (내 문서)', desc: '내 문서에서 교육청 메신저 폴더와 카카오톡 받은 파일 폴더를 찾아 하나씩 보여 줘요. 업무 자료와 학생 개인정보가 섞여 있으니 4단계에서 백업했는지 확인하고 지우세요.', on: true },
     recent: { name: '최근 문서 목록', desc: '파일 탐색기·시작 메뉴의 최근 문서 기록(파일 이름이 남음)을 지워요. 파일 자체는 지우지 않아요.', on: true },
     cred: { name: 'Windows에 저장된 비밀번호', desc: '자격 증명 관리자에 저장된 네트워크 드라이브·프로그램 비밀번호를 지워요.', on: true },
     recycle: { name: '휴지통 비우기', desc: '모든 드라이브의 휴지통을 비워요.', on: true },
@@ -34,7 +35,7 @@
       '# 지운 파일은 휴지통으로 가지 않으며 되돌릴 수 없습니다.',
       '',
       '$Opt = @{',
-      '  Cert = ' + flag('cert') + '; Browser = ' + flag('browser') + '; Google = ' + flag('google') + '; Kakao = ' + flag('kakao') + '; Recent = ' + flag('recent'),
+      '  Cert = ' + flag('cert') + '; Browser = ' + flag('browser') + '; Google = ' + flag('google') + '; Kakao = ' + flag('kakao') + '; MsgFiles = ' + flag('msgFiles') + '; Recent = ' + flag('recent'),
       '  Cred = ' + flag('cred') + '; Recycle = ' + flag('recycle') + '; Wipe = ' + flag('wipe'),
       '  Usb = ' + q(usb) + '; WipeDrive = ' + q(wipeDrive),
       '}',
@@ -165,9 +166,26 @@ if ($Opt.Kakao) {
   Say ''; Say '--- 3. 카카오톡 PC ---' 'Cyan'
   if (WaitClosed '카카오톡' @('KakaoTalk')) {
     Offer '카카오톡 로그인·대화 기록' (Join-Path $Local 'Kakao\KakaoTalk')
-    Offer '카카오톡 받은 파일 (백업했는지 확인하세요)' (Join-Path $Docs '카카오톡 받은 파일')
   }
-  Say '  교육청 메신저(쿨메신저 등)는 프로그램에서 직접 로그아웃하고, 받은 파일 폴더를 확인하세요.' 'Yellow'
+  Say '  교육청 메신저는 프로그램에서 직접 로그아웃하세요.' 'Yellow'
+}
+
+# ---------- 3-1. 메신저·카카오톡 받은 파일 (내 문서) ----------
+if ($Opt.MsgFiles) {
+  Say ''; Say '--- 3-1. 메신저·카카오톡 받은 파일 (내 문서) ---' 'Cyan'
+  Say "  내 문서: $Docs"
+  Say '  받은 파일에는 업무 자료와 학생 개인정보가 섞여 있어요. 4단계에서 백업했는지 확인하세요.' 'Yellow'
+  $found = @(Get-ChildItem -LiteralPath $Docs -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '메신저|messenger|쿨메|coolmsg|카카오톡|kakaotalk|받은\s?파일' })
+  if (-not $found.Count) { Say '  내 문서에서 메신저·카카오톡 폴더를 찾지 못했어요. 받은 파일 저장 위치를 바꿨다면 직접 확인하세요.' }
+  else {
+    Say '  메신저 프로그램과 카카오톡을 모두 종료한 뒤 진행하세요.' 'Yellow'
+    if (WaitClosed '카카오톡' @('KakaoTalk')) {
+      foreach ($f in $found) {
+        Say ("  파일 {0}개" -f @(Get-ChildItem -LiteralPath $f.FullName -Recurse -Force -File -ErrorAction SilentlyContinue).Count) 'DarkGray'
+        Offer "받은 파일 폴더: $($f.Name)" $f.FullName
+      }
+    }
+  }
 }
 
 # ---------- 4. 최근 문서 ----------
