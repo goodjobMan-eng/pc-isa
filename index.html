@@ -90,6 +90,8 @@ button.chip{cursor:pointer;color:var(--ink);font-family:inherit}button.chip.cur{
 .cur-f{outline:2px solid var(--ink);outline-offset:1px}
 .lay{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:12px 0}.lay legend{font-weight:600;padding:0 4px}
 .lay label{display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer}.lay input{margin-top:5px;accent-color:var(--take)}
+.way{margin:12px 0;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:12px 16px}.way h3{font:400 20px "Gowun Dodum";margin:0 0 6px}.way ol{margin:0;padding-left:1.3em}.way li{margin:4px 0}
+pre.code{max-height:40vh;overflow:auto;font-size:12px;line-height:1.45;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px;white-space:pre}
 .desk{margin-top:16px;border:1px solid var(--line);border-left:6px solid var(--box);border-radius:8px;background:var(--bg);padding:12px 16px}.desk h3{font:400 20px "Gowun Dodum";margin:0 0 4px}
 .org-to{color:var(--keep);font-size:12px;overflow-wrap:anywhere}
 @media(max-width:700px){.boxes{grid-template-columns:repeat(2,minmax(0,1fr))}.hide-s{display:none}}
@@ -111,6 +113,7 @@ button.chip{cursor:pointer;color:var(--ink);font-family:inherit}button.chip.cur{
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="pii.js"></script>
 <script src="organize.js"></script>
+<script src="wipe.js"></script>
 <script>
 {
 const BUCKETS={take:{name:'가져갈 것',c:'var(--take)',desc:'수업자료·내가 만든 양식'},keep:{name:'학교에 남길 것',c:'var(--keep)',desc:'업무 인계자료'},del:{name:'파기할 것',c:'var(--del)',desc:'학생 개인정보 등'},und:{name:'아직 미정',c:'var(--und)',desc:'분류 전'}};
@@ -157,7 +160,7 @@ const catOf=ext=>{for(const k in CATS)if(CATS[k].includes(ext))return k;return '
 const riskOf=name=>RISK.filter(w=>name.includes(w));
 const canPick=()=>'showDirectoryPicker' in window;
 
-function addFile(file,path){
+function addFile(file,path,dir,root){
   const name=file.name,ext=(name.split('.').pop()||'').toLowerCase();
   if(/^(desktop\.ini|thumbs\.db|~\$)/i.test(name))return;
   const risk=riskOf(name),id=path;
@@ -165,19 +168,19 @@ function addFile(file,path){
   const g=window.ORG?ORG.guess(path,name):{dept:'기타',task:'기타'},m=meta[id]||{};
   const dt=window.ORG?ORG.dateOf(name,file.lastModified):{d:new Date(file.lastModified),from:'mtime'};
   files.push({id,name,path,ext,size:file.size,mtime:file.lastModified,file,cat:catOf(ext),risk,pii:null,
-    dept:m.dept||g.dept,task:m.task||g.task,date:dt.d,dateFrom:dt.from,
+    dir,root,dept:m.dept||g.dept,task:m.task||g.task,date:dt.d,dateFrom:dt.from,
     bucket:saved[id]||(risk.length?'del':guessBucket(m.task||g.task))});
   groups=null;
 }
-async function walk(dir,prefix){
+async function walk(dir,prefix,root){
   for await(const [n,h] of dir.entries()){
-    if(h.kind==='directory'){if(!SKIP.test(n))await walk(h,prefix+'/'+n)}
-    else{try{addFile(await h.getFile(),prefix+'/'+n)}catch(e){}}
+    if(h.kind==='directory'){if(!SKIP.test(n))await walk(h,prefix+'/'+n,root)}
+    else{try{addFile(await h.getFile(),prefix+'/'+n,dir,root)}catch(e){}}
   }
 }
 async function pickFolder(){
   if(canPick()){
-    try{const d=await window.showDirectoryPicker({id:'src',mode:'read'});setBusy('폴더를 살펴보는 중…');await walk(d,d.name);done();return}
+    try{const d=await window.showDirectoryPicker({id:'src',mode:'read'});setBusy('폴더를 살펴보는 중…');await walk(d,d.name,d);done();return}
     catch(e){if(e.name==='AbortError')return}
   }
   $('#dirInput').click();
@@ -492,16 +495,76 @@ function csv(){
 
 function viewDelete(){
   const del=files.filter(f=>live(f)&&f.bucket==='del'),old=files.filter(f=>!live(f)),backed=store.get('backedUp',0);
+  const can=del.filter(f=>f.dir),cant=del.filter(f=>!f.dir),pick=can.filter(f=>!dskip.has(f.id));
   let i=0;
   return `<div class="panel"><h2>5. 지우기 — 되돌릴 수 없으니 순서대로</h2>
   ${backed?'':'<div class="warn">아직 4단계 백업 기록이 없어요. 백업부터 하세요.</div>'}
-  <p class="note">이 앱은 파일을 직접 지우지 않아요. 아래 순서대로 하면 바탕화면·문서·다운로드·브라우저 기록이 Windows 계정과 함께 한 번에 지워집니다.</p>
-  ${CHECK.map(([g,items])=>`<div class="grp">${g}</div><ul class="ck">${items.map(([t,d])=>{const k='c'+(i++);return `<li class="${checks[k]?'done':''}"><input type="checkbox" id="${k}" data-ck="${k}"${checks[k]?' checked':''}><label for="${k}"><h3>${t}</h3><p>${d}</p></label></li>`}).join('')}</ul>`).join('')}
-  <div class="grp">'파기할 것' 목록 (${del.length}개)</div>
-  <p class="note">C드라이브 사용자 폴더에 있던 파일은 계정 삭제로 함께 지워지고, D드라이브 등에 있던 파일은 직접 지우세요.</p>
-  ${del.length?`<div class="scroll" style="max-height:40vh"><table><tbody>${del.map(f=>`<tr><td>${esc(f.name)}<div class="path">${esc(f.path)}</div>${hitLine(f)}</td><td class="num">${fmt(f.size)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">없음</p>'}
+  <div class="way"><h3>가장 확실한 방법: PC 초기화(포맷)</h3>
+   <ol>
+    <li>정보 담당 선생님께 초기화해도 되는지 먼저 물어보세요. 복구 프로그램이 깔려 있거나 교육청 방식으로 다시 설치해야 하는 PC도 있어요.</li>
+    <li>인증서(C:\\GPKI, NPKI)를 USB로 옮기고, 즐겨찾기를 내보내 두세요.</li>
+    <li>설정 › 시스템 › 복구 › <b>PC 초기화</b> › <b>모든 항목 제거</b> › 설정 변경에서 <b>데이터 정리</b>와 <b>모든 드라이브의 파일 삭제</b>를 켜세요. 기본값 그대로 하면 C드라이브만 빠르게 지워져요.</li>
+    <li>끝나면 한글·프린터 등 후임 선생님이 쓸 프로그램 설치를 정보 담당 선생님과 상의하세요.</li>
+   </ol></div>
+
+  <div class="grp">초기화가 어려울 때: 꼭 지울 것 자동으로 지우기</div>
+
+  <div class="way"><h3>① '파기할 것' 파일 지우기 (${del.length}개)</h3>
+   <p class="note">체크한 파일을 PC에서 바로 지워요. 휴지통으로 가지 않고 되돌릴 수 없어요. 찾은 뒤에 내용이 바뀐 파일은 지우지 않아요.</p>
+   ${can.length?`<div class="scroll" style="max-height:40vh"><table><tbody>${can.map(f=>`<tr><td><input type="checkbox" data-dsel="${esc(f.id)}"${dskip.has(f.id)?'':' checked'} aria-label="지울 파일로 선택"></td><td>${esc(f.name)}<div class="path">${esc(f.path)}</div>${hitLine(f)}</td><td class="num">${fmt(f.size)}</td></tr>`).join('')}</tbody></table></div>
+   <div class="row" style="margin-top:10px"><span style="width:12em"><input type="text" id="delOk" placeholder="'삭제' 입력" autocomplete="off"></span><button class="b" id="delFiles" disabled style="border-color:var(--del);color:var(--del)">${pick.length}개 영구 삭제</button></div>`:''}
+   ${cant.length?`<p class="note">${cant.length}개는 이 앱에서 지울 수 없어요(폴더를 크롬·엣지의 '폴더 추가'로 열어야 지울 수 있어요). 아래 목록을 보고 Shift+Delete로 직접 지우세요.</p><details><summary class="note">직접 지울 목록</summary><div class="scroll" style="max-height:30vh"><table><tbody>${cant.map(f=>`<tr><td>${esc(f.name)}<div class="path">${esc(f.path)}</div></td><td class="num">${fmt(f.size)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+   ${!del.length?'<p class="note">\'파기할 것\'이 없어요.</p>':''}
+   <div id="delResult">${delMsg}</div></div>
+
+  <div class="way"><h3>② 남은 흔적 지우기 스크립트</h3>
+   <p class="note">인증서·브라우저 로그인·메신저처럼 이 앱이 닿지 못하는 곳을 지우는 Windows 스크립트를 만들어요. 실행하면 지울 대상을 먼저 하나씩 보여 주고 Y/N을 묻고, 마지막에 '삭제'를 입력해야 지웁니다. 인증서는 USB에 복사해 파일 수·크기가 맞을 때만 지워요.</p>
+   <ul class="ck">${Object.entries(WIPE_ITEMS()).map(([k,it])=>`<li><input type="checkbox" id="w_${k}" data-w="${k}"${wopt[k]?' checked':''}><label for="w_${k}"><h3>${it.name}</h3><p>${it.desc}</p></label></li>`).join('')}</ul>
+   <div class="row" style="margin-top:8px">
+    <label class="note">인증서 복사할 USB 드라이브 <span style="display:inline-block;width:4em"><input type="text" id="wusb" maxlength="1" placeholder="예: E" value="${esc(wopt.usb||'')}"></span></label>
+    <label class="note">빈 공간 덮어쓸 드라이브 <span style="display:inline-block;width:4em"><input type="text" id="wdrive" maxlength="1" value="${esc(wopt.wipeDrive||'D')}"></span></label>
+   </div>
+   <div class="row" style="margin-top:10px"><button class="b p" id="getWipe"${window.WIPE?'':' disabled'}>스크립트 받기 (PC흔적지우기.ps1)</button></div>
+   <p class="note">실행: 받은 파일을 오른쪽 클릭 › <b>PowerShell에서 실행</b>. 이 브라우저도 닫아야 브라우저 기록을 지울 수 있어요. 학교 보안 정책으로 막혀 있으면 정보 담당 선생님께 아래 내용을 보여 주세요. 지금 로그인한 계정의 흔적만 지우고, 문서·바탕화면 파일은 건드리지 않아요.</p>
+   ${window.WIPE?`<details><summary class="note">스크립트 내용 미리 보기</summary><pre class="code">${esc(WIPE.script(wopt))}</pre></details>`:''}
+  </div>
+
+  <div class="grp">손으로 하는 순서 (계정 바꾸기)</div>
+  <p class="note">스크립트를 쓸 수 없거나, 남은 파일까지 계정과 함께 지우려면 아래 순서를 따르세요. 바탕화면·문서·다운로드·브라우저 기록이 Windows 계정과 함께 지워집니다.</p>
+  ${CHECK.map(([g,items])=>`<div class="grp" style="font-size:17px">${g}</div><ul class="ck">${items.map(([t,d])=>{const k='c'+(i++);return `<li class="${checks[k]?'done':''}"><input type="checkbox" id="${k}" data-ck="${k}"${checks[k]?' checked':''}><label for="${k}"><h3>${t}</h3><p>${d}</p></label></li>`}).join('')}</ul>`).join('')}
   ${old.length?`<div class="grp">옛 버전 (${old.length}개)</div><p class="note">2단계에서 남기지 않기로 한 파일이에요. 백업하지 않았으니 C드라이브 사용자 폴더 밖(D드라이브 등)에 있으면 직접 지우세요.</p><details><summary class="note">목록 보기</summary><div class="scroll" style="max-height:40vh"><table><tbody>${old.map(f=>`<tr><td>${esc(f.name)}<div class="path">${esc(f.path)}</div></td><td class="num">${fmt(f.size)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
   <div class="row" style="margin-top:12px"><button class="b" id="resetCk">체크 초기화</button></div></div>`;
+}
+
+// ---------- 5. 자동 지우기 ----------
+const WIPE_ITEMS=()=>window.WIPE?WIPE.ITEMS:{};
+let dskip=new Set(),delMsg='',wopt=Object.assign(Object.fromEntries(Object.entries(WIPE_ITEMS()).map(([k,v])=>[k,v.on])),{usb:'',wipeDrive:'D'},store.get('wipe',{}));
+async function deleteDel(){
+  const list=files.filter(f=>live(f)&&f.bucket==='del'&&f.dir&&!dskip.has(f.id));
+  if(!list.length)return;
+  for(const r of new Set(list.map(f=>f.root))){
+    let st=await r.queryPermission({mode:'readwrite'});
+    if(st!=='granted')st=await r.requestPermission({mode:'readwrite'});
+    if(st!=='granted'){delMsg='<div class="warn">지우기 권한을 허용하지 않아서 아무것도 지우지 않았어요.</div>';render();return}
+  }
+  let ok=0;const fail=[];
+  for(const f of list){
+    try{
+      const cur=await (await f.dir.getFileHandle(f.name)).getFile();
+      if(cur.size!==f.size||cur.lastModified!==f.mtime){fail.push([f,'찾은 뒤에 바뀌어서 지우지 않음']);continue}
+      await f.dir.removeEntry(f.name);f.gone=true;ok++;
+    }catch(e){fail.push([f,e&&e.name==='NotFoundError'?'이미 없음':'지우지 못함(사용 중이거나 권한 없음)'])}
+  }
+  files=files.filter(f=>!f.gone);groups=null;
+  for(const id of Object.keys(saved))if(!files.some(f=>f.id===id))delete saved[id];
+  store.set('buckets',saved);
+  delMsg=(ok?`<div class="ok">${ok}개를 영구 삭제했어요. 휴지통에도 남지 않아요.</div>`:'')+
+    (fail.length?`<div class="warn">${fail.length}개는 지우지 않았어요.<div class="path">${fail.slice(0,30).map(([f,w])=>esc(f.path)+' — '+w).join('<br>')}</div></div>`:'');
+  render();
+}
+function getWipe(){
+  const txt=WIPE.script(Object.assign({},wopt,{date:day(Date.now())}));
+  save(new Blob(['\ufeff'+txt],{type:'text/plain'}),'PC흔적지우기.ps1');
 }
 
 function render(){
@@ -531,6 +594,8 @@ document.addEventListener('click',e=>{
   else if(t.id==='toFolder')copyToFolder();
   else if(t.id==='toZip')copyToZip();
   else if(t.id==='toDesk')copyToDesktop();
+  else if(t.id==='delFiles'){if($('#delOk').value.trim()==='삭제')deleteDel()}
+  else if(t.id==='getWipe')getWipe();
   else if(t.id==='deskZip')deskZip();
   else if(t.id==='resetCk'){checks={};store.set('checks',checks);render()}
 });
@@ -539,6 +604,9 @@ document.addEventListener('change',e=>{
   if(t.dataset.sel!==undefined){t.checked?sel.add(t.dataset.sel):sel.delete(t.dataset.sel);render()}
   else if(t.id==='all'){visible().slice(0,500).forEach(f=>t.checked?sel.add(f.id):sel.delete(f.id));render()}
   else if(['cat','bucket','sort','risk'].includes(t.id)){filt[t.id]=t.value;render()}
+  else if(t.dataset.dsel!==undefined){t.checked?dskip.delete(t.dataset.dsel):dskip.add(t.dataset.dsel);render()}
+  else if(t.dataset.w){wopt[t.dataset.w]=t.checked;store.set('wipe',wopt);render()}
+  else if(t.id==='wusb'||t.id==='wdrive'){wopt[t.id==='wusb'?'usb':'wipeDrive']=t.value.trim().toUpperCase().replace(/[^A-Z]/g,'');store.set('wipe',wopt);render()}
   else if(t.dataset.pick!==undefined){const g=getGroups()[tidy.gi],pk=pickOf(g);t.checked?pk.add(t.dataset.pick):pk.delete(t.dataset.pick);render()}
   else if(t.dataset.osel!==undefined){t.checked?osel.add(t.dataset.osel):osel.delete(t.dataset.osel);render()}
   else if(t.id==='oall'){orgList().slice(0,500).forEach(f=>t.checked?osel.add(f.id):osel.delete(f.id));render()}
@@ -548,7 +616,7 @@ document.addEventListener('change',e=>{
   else if(t.id==='unit'||t.id==='order'||t.name==='layout'){opt[t.name==='layout'?'layout':t.id]=t.value;store.set('opt',opt);render()}
   else if(t.dataset.ck){checks[t.dataset.ck]=t.checked;store.set('checks',checks);t.closest('li').classList.toggle('done',t.checked)}
 });
-let qt;document.addEventListener('input',e=>{const id=e.target.id;if(id==='q'||id==='oq'){clearTimeout(qt);qt=setTimeout(()=>{if(id==='q')filt.q=e.target.value;else tidy.q=e.target.value;render();const q=$('#'+id);q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)}});
+let qt;document.addEventListener('input',e=>{const id=e.target.id;if(id==='delOk'){const b=$('#delFiles');if(b)b.disabled=e.target.value.trim()!=='삭제';return}if(id==='q'||id==='oq'){clearTimeout(qt);qt=setTimeout(()=>{if(id==='q')filt.q=e.target.value;else tidy.q=e.target.value;render();const q=$('#'+id);q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)}});
 render();
 }
 </script>
