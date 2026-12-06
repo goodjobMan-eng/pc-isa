@@ -90,6 +90,7 @@ button.chip{cursor:pointer;color:var(--ink);font-family:inherit}button.chip.cur{
 .cur-f{outline:2px solid var(--ink);outline-offset:1px}
 .lay{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:12px 0}.lay legend{font-weight:600;padding:0 4px}
 .lay label{display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer}.lay input{margin-top:5px;accent-color:var(--take)}
+.desk{margin-top:16px;border:1px solid var(--line);border-left:6px solid var(--box);border-radius:8px;background:var(--bg);padding:12px 16px}.desk h3{font:400 20px "Gowun Dodum";margin:0 0 4px}
 .org-to{color:var(--keep);font-size:12px;overflow-wrap:anywhere}
 @media(max-width:700px){.boxes{grid-template-columns:repeat(2,minmax(0,1fr))}.hide-s{display:none}}
 </style>
@@ -336,6 +337,18 @@ function viewOrg(){
    <td><input type="text" list="taskList" data-mt="${esc(f.id)}" value="${esc(f.task)}" aria-label="업무"></td>
    <td class="num">${esc(per(f))}<div class="note">${f.dateFrom==='name'?'이름 속 날짜':'수정한 날짜'}</div></td></tr>`).join('')||`<tr><td colspan="5" class="empty">조건에 맞는 파일이 없어요.</td></tr>`}
   </tbody></table></div>
+  <div class="desk">
+   <h3>바탕화면에 정리 폴더 만들기</h3>
+   <p class="note">위 표대로 파일을 복사해 바탕화면에 <b>${esc(deskName())}</b> 폴더를 만들어요. 그 안에 ${esc(ORDERS[opt.order])} 순서로 폴더가 생기고, 원래 위치를 적은 '정리목록.csv'도 함께 들어갑니다. 원래 파일은 옮기거나 지우지 않아요. '파기할 것'과 옛 버전은 넣지 않습니다.</p>
+   ${scan.on?'<div class="warn">아직 파일 내용 검사 중이에요. 끝난 뒤에 만들면 개인정보 파일이 섞이지 않아요.</div>':''}
+   <div class="row">
+    <button class="b p" id="toDesk"${canPick()&&L.length?'':' disabled'}>바탕화면 폴더 고르고 만들기 (${L.length}개)</button>
+    <button class="b" id="deskZip"${L.length?'':' disabled'}>ZIP으로 받기</button>
+   </div>
+   <p class="note">${canPick()?'폴더 고르는 창이 뜨면 <b>바탕화면</b>을 고르고 "변경 내용 저장"을 허용하세요.':'이 브라우저는 폴더에 바로 만들 수 없어요. ZIP으로 받아 바탕화면에 압축을 풀거나, 크롬·엣지에서 여세요.'} 바탕화면은 5단계에서 계정과 함께 지워지니, 이 폴더도 4단계에서 꼭 USB 등에 백업하세요.</p>
+   <div id="prog" hidden><div class="bar"><i id="pbar"></i></div><div class="note" id="ptxt"></div></div>
+   <div id="result"></div>
+  </div>
   <div class="row" style="margin-top:12px"><button class="b p" data-go="2">3. 분류로 →</button></div>`;
 }
 
@@ -407,9 +420,8 @@ function plan(list){
   const paths=ORG.uniquePaths(list.map(f=>[top(f)+'/'+ORG.folderOf(f,opt.unit,opt.order.split(',')),f.name]));
   return list.map((f,i)=>[f,paths[i]]);
 }
-async function copyToFolder(){
-  let dest;try{dest=await window.showDirectoryPicker({id:'dest',mode:'readwrite'})}catch(e){return}
-  const list=plan(backupList());
+// [파일, 상대 경로] 목록을 dest 폴더 아래에 복사하고 크기로 확인
+async function writeAll(dest,list){
   progress(0,list.length);let ok=0,fail=[];
   for(const [i,[f,rel]] of list.entries()){
     try{
@@ -422,7 +434,40 @@ async function copyToFolder(){
     }catch(e){fail.push(f.path)}
     progress(i+1,list.length);
   }
+  return {ok,fail};
+}
+async function copyToFolder(){
+  let dest;try{dest=await window.showDirectoryPicker({id:'dest',mode:'readwrite'})}catch(e){return}
+  const {ok,fail}=await writeAll(dest,plan(backupList()));
   report(ok,fail,`'${dest.name}' 폴더`);
+}
+
+// ---------- 바탕화면에 정리 폴더 만들기 ----------
+// 파기할 것·옛 버전을 뺀 파일을 '부서/업무/날짜' 폴더로 복사한다. 원본은 그대로 둔다.
+const deskName=()=>'PC정리_'+day(Date.now()).replace(/\./g,'');
+function deskPlan(){
+  const L=files.filter(f=>live(f)&&f.bucket!=='del');
+  const ps=ORG.uniquePaths(L.map(f=>[ORG.folderOf(f,opt.unit,opt.order.split(',')),f.name]));
+  return L.map((f,i)=>[f,ps[i]]);
+}
+const csvBlob=rows=>new Blob(['\ufeff'+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n')],{type:'text/csv'});
+const deskCsv=list=>csvBlob([['정리된 위치','원래 위치','부서','업무','날짜','크기(바이트)']].concat(list.map(([f,rel])=>[rel,f.path,f.dept,f.task,per(f),f.size])));
+async function copyToDesktop(){
+  let root;try{root=await window.showDirectoryPicker({id:'desk',mode:'readwrite',startIn:'desktop'})}catch(e){return}
+  const name=deskName(),top=await root.getDirectoryHandle(name,{create:true}),list=deskPlan();
+  const {ok,fail}=await writeAll(top,list);
+  try{const w=await (await top.getFileHandle('정리목록.csv',{create:true})).createWritable();await w.write(deskCsv(list));await w.close()}catch(e){}
+  report(ok,fail,`'${root.name}/${name}' 폴더`,false);
+}
+async function deskZip(){
+  if(!window.JSZip){$('#result').innerHTML='<div class="warn">ZIP 도구를 불러오지 못했어요. 인터넷 연결을 확인하세요.</div>';return}
+  const zip=new JSZip(),name=deskName(),list=deskPlan();
+  for(const [f,rel] of list)zip.file(name+'/'+rel,f.file);
+  zip.file(name+'/정리목록.csv',deskCsv(list));
+  progress(0,100);
+  const blob=await zip.generateAsync({type:'blob',streamFiles:true},m=>progress(Math.round(m.percent),100,'압축'));
+  save(blob,name+'.zip');
+  report(list.length,[],'ZIP 파일',false);
 }
 async function copyToZip(){
   if(!window.JSZip){$('#result').innerHTML='<div class="warn">ZIP 도구를 불러오지 못했어요. 인터넷 연결을 확인하세요.</div>';return}
@@ -434,15 +479,15 @@ async function copyToZip(){
   report(list.length,[],'ZIP 파일');
 }
 function progress(n,t,w='복사'){$('#prog').hidden=false;$('#pbar').style.width=(t?n/t*100:0)+'%';$('#ptxt').textContent=`${w} 중 ${n} / ${t}`}
-function report(ok,fail,where){
-  $('#result').innerHTML=(ok?`<div class="ok">${ok}개를 ${esc(where)}에 옮겼어요. 그중 몇 개를 실제로 열어 보고 4단계로 넘어가세요.</div>`:'')+
+function report(ok,fail,where,backup=true){
+  $('#result').innerHTML=(ok?`<div class="ok">${ok}개를 ${esc(where)}에 ${backup?'옮겼어요. 그중 몇 개를 실제로 열어 보고 5단계로 넘어가세요.':'부서·업무·날짜별로 정리해 넣었어요. 원래 파일은 그대로 있어요. 폴더 안 \'정리목록.csv\'에 원래 위치가 적혀 있어요.'}</div>`:'')+
    (fail.length?`<div class="warn">${fail.length}개는 복사하지 못했어요. 직접 복사하세요.<div class="path">${fail.slice(0,30).map(esc).join('<br>')}</div></div>`:'');
-  store.set('backedUp',Date.now());
+  if(backup)store.set('backedUp',Date.now());
 }
 function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 function csv(){
   const rows=[['상자','버전','부서','업무','날짜','파일 이름','경로','종류','크기(바이트)','수정일','이름 속 낱말','내용에서 찾은 개인정보(건수)','검사 상태']].concat(files.map(f=>[BUCKETS[f.bucket].name,f.id in vers?(vers[f.id]?'남김':'옛 버전'):'',f.dept,f.task,per(f),f.name,f.path,CATNAME[f.cat],f.size,day(f.mtime),f.risk.join(' '),f.pii?Object.entries(f.pii.hits).map(([t,h])=>PII.TYPES[t].name+' '+h.n).join(' / '):'',!f.pii?'검사 안 함':f.pii.fail?'검사 못함('+f.pii.note+')':f.pii.skipped?'대상 아님':'검사함']));
-  save(new Blob(['\ufeff'+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n')],{type:'text/csv'}),'PC파일목록.csv');
+  save(csvBlob(rows),'PC파일목록.csv');
 }
 
 function viewDelete(){
@@ -485,6 +530,8 @@ document.addEventListener('click',e=>{
   else if(t.id==='csv')csv();
   else if(t.id==='toFolder')copyToFolder();
   else if(t.id==='toZip')copyToZip();
+  else if(t.id==='toDesk')copyToDesktop();
+  else if(t.id==='deskZip')deskZip();
   else if(t.id==='resetCk'){checks={};store.set('checks',checks);render()}
 });
 document.addEventListener('change',e=>{
