@@ -12,6 +12,7 @@
     google: { name: '구글 계정 (드라이브 앱·크롬 로그인)', desc: 'PC용 구글 드라이브 앱의 계정 연결·캐시를 지우고, 크롬의 구글 로그인을 지워요. 드라이브 앱에서 먼저 "계정 연결 해제"를 하세요. 클라우드에 있는 파일은 지우지 않아요.', on: true },
     kakao: { name: '카카오톡 PC 로그인·대화 기록', desc: '카카오톡 PC 버전의 로그인 정보와 대화 기록을 지워요.', on: true },
     msgFiles: { name: '메신저·카카오톡 받은 파일 폴더 (내 문서)', desc: '내 문서에서 교육청 메신저 폴더와 카카오톡 받은 파일 폴더를 찾아 하나씩 보여 줘요. 업무 자료와 학생 개인정보가 섞여 있으니 4단계에서 백업했는지 확인하고 지우세요.', on: true },
+    apps: { name: 'AI 앱·기타 앱 로그인 (Claude, ChatGPT, Codex, Cursor 등)', desc: 'AI 앱과 Claude Code·Codex 같은 도구의 로그인 토큰을 지우고, 쿠키를 가진 다른 앱(메모·회의·업무 앱 등)도 찾아 하나씩 물어봐요. 각 서비스 웹에서 "모든 기기 로그아웃"도 하세요.', on: true },
     recent: { name: '최근 문서 목록', desc: '파일 탐색기·시작 메뉴의 최근 문서 기록(파일 이름이 남음)을 지워요. 파일 자체는 지우지 않아요.', on: true },
     cred: { name: 'Windows에 저장된 비밀번호', desc: '자격 증명 관리자에 저장된 네트워크 드라이브·프로그램 비밀번호를 지워요.', on: true },
     recycle: { name: '휴지통 비우기', desc: '모든 드라이브의 휴지통을 비워요.', on: true },
@@ -35,7 +36,7 @@
       '# 지운 파일은 휴지통으로 가지 않으며 되돌릴 수 없습니다.',
       '',
       '$Opt = @{',
-      '  Cert = ' + flag('cert') + '; Browser = ' + flag('browser') + '; Google = ' + flag('google') + '; Kakao = ' + flag('kakao') + '; MsgFiles = ' + flag('msgFiles') + '; Recent = ' + flag('recent'),
+      '  Cert = ' + flag('cert') + '; Browser = ' + flag('browser') + '; Google = ' + flag('google') + '; Kakao = ' + flag('kakao') + '; MsgFiles = ' + flag('msgFiles') + '; Apps = ' + flag('apps') + '; Recent = ' + flag('recent'),
       '  Cred = ' + flag('cred') + '; Recycle = ' + flag('recycle') + '; Wipe = ' + flag('wipe'),
       '  Usb = ' + q(usb) + '; WipeDrive = ' + q(wipeDrive),
       '}',
@@ -199,6 +200,46 @@ if ($Opt.MsgFiles) {
   }
 }
 
+# ---------- 3-2. AI 앱·기타 앱 로그인 ----------
+if ($Opt.Apps) {
+  Say ''; Say '--- 3-2. AI 앱·기타 앱 로그인 정보 ---' 'Cyan'
+  Say '  앱 폴더를 지우면 그 앱의 로그인·쿠키·설정이 지워져요. 앱은 다시 설치하지 않아도 로그인 화면부터 시작해요.'
+  Say '  지우기 전에 해당 앱을 모두 종료하세요.' 'Yellow'
+  $seen = @{}
+  if (WaitClosed 'Claude·ChatGPT·Cursor 앱' @('claude', 'ChatGPT', 'Cursor', 'codex')) {
+    $known = @(
+      @{ L = 'Claude 앱'; P = (Join-Path $Roam 'Claude') },
+      @{ L = 'Claude Code 로그인·기록'; P = (Join-Path $Home_ '.claude') },
+      @{ L = 'Claude Code 설정'; P = (Join-Path $Home_ '.claude.json') },
+      @{ L = 'Codex 로그인·기록'; P = (Join-Path $Home_ '.codex') },
+      @{ L = 'Gemini CLI 로그인·기록'; P = (Join-Path $Home_ '.gemini') },
+      @{ L = 'Cursor'; P = (Join-Path $Roam 'Cursor') },
+      @{ L = 'GitHub Copilot 로그인'; P = (Join-Path $Local 'github-copilot') }
+    )
+    foreach ($k in $known) { if (Test-Path -LiteralPath $k.P) { $seen[$k.P] = 1; Offer $k.L $k.P } }
+    # Microsoft Store로 설치한 AI 앱(ChatGPT 등): 앱 데이터만 비운다
+    Get-ChildItem -LiteralPath (Join-Path $Local 'Packages') -Directory -Force -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -match 'ChatGPT|OpenAI|Claude|Anthropic|Perplexity|Gemini|wrtn' } | ForEach-Object {
+        foreach ($sub in @('LocalCache', 'LocalState')) {
+          $p = Join-Path $_.FullName $sub
+          if (Test-Path -LiteralPath $p) { $seen[$p] = 1; Offer "스토어 앱 데이터: $($_.Name)\$sub" $p 'contents' }
+        }
+      }
+  }
+  # 그 밖에 쿠키·로그인 저장소를 가진 앱 (Electron·Chromium 방식 앱)
+  Say ''; Say '  쿠키를 가진 다른 앱을 찾는 중...'
+  foreach ($base in @($Roam, $Local)) {
+    Get-ChildItem -LiteralPath $base -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+      $d = $_.FullName
+      if ($seen[$d]) { return }
+      if ($_.Name -match '^(Microsoft|Packages|Temp|Google|Naver|Kakao|Claude|Cursor)$') { return }
+      if ((Test-Path -LiteralPath (Join-Path $d 'Network\Cookies')) -or (Test-Path -LiteralPath (Join-Path $d 'Cookies')) -or (Test-Path -LiteralPath (Join-Path $d 'Local Storage'))) {
+        $seen[$d] = 1; Offer "로그인 정보가 있는 앱: $($_.Name)" $d
+      }
+    }
+  }
+}
+
 # ---------- 4. 최근 문서 ----------
 if ($Opt.Recent) {
   Say ''; Say '--- 4. 최근 문서 목록 ---' 'Cyan'
@@ -262,6 +303,7 @@ Say ''
 Say ("끝났어요. 성공 {0}개, 실패 {1}개" -f $ok, $fail) 'Cyan'
 if ($fail) { Say '못 지운 것은 사용 중이거나 권한이 없는 경우예요. 프로그램을 닫거나 정보 담당 선생님께 문의하세요.' 'Yellow' }
 Say '이 스크립트 파일도 지우고, 다운로드 폴더와 휴지통을 확인하세요.'
+if ($Opt.Apps) { Say 'AI 서비스(ChatGPT, Claude, Gemini, 뤼튼 등)는 웹 설정에서 "모든 기기에서 로그아웃"을 하고, 학생 정보를 넣은 대화는 지우세요.' 'Yellow' }
 if ($Opt.Google) { Say '마지막으로 휴대폰에서 구글 계정 > 보안 > 내 기기(myaccount.google.com/device-activity)에 들어가 이 PC를 로그아웃하세요.' 'Yellow' }
 Read-Host 'Enter를 누르면 닫혀요'
 `);
