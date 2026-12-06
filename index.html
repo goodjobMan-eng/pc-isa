@@ -68,6 +68,29 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .found b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.found span{font-size:13px;color:var(--mute)}
 .hit{font-size:12px;font-weight:600;color:var(--del)}.hit.low{color:var(--mute);font-weight:400}.lock{font-size:12px;font-weight:600;color:#b26a00}
 .empty{padding:28px;text-align:center;color:var(--mute)}
+input[type=text]{font:15px "Noto Sans KR";padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:36px;width:100%}
+.sub{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}.sub .tab small{font-weight:400;opacity:.8;margin-left:4px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h3.gl{font:400 21px/1.3 "Gowun Dodum";margin:6px 0 8px}
+.vers{list-style:none;padding:0;margin:8px 0 14px}
+.vers li{border:1px solid var(--line);border-left:5px solid var(--line);border-radius:6px;margin:6px 0;opacity:.7}
+.vers li.on{border-left-color:var(--take);opacity:1}
+.vers label{display:flex;gap:10px;padding:9px 10px;cursor:pointer}
+.vers input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--take)}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px 6px;margin-left:4px;background:var(--panel);border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.tag.t-ok{color:var(--take);border-color:var(--take)}.tag.t-dup{color:#b26a00;border-color:#b26a00}.tag.t-del{color:var(--del);border-color:var(--del)}
+.glist{margin-top:14px}.glist summary{cursor:pointer;font-weight:600}
+button.chip{cursor:pointer;color:var(--ink);font-family:inherit}button.chip.cur{border-color:var(--ink);font-weight:600}button.chip.dn{color:var(--take)}
+.tree{display:grid;grid-template-columns:repeat(auto-fill,minmax(17em,1fr));gap:10px;margin:12px 0}
+.dept{border:1px solid var(--line);border-top:5px solid var(--box);border-radius:6px;background:var(--bg);padding:8px 10px}
+.dept>button,.task button{all:unset;cursor:pointer;display:block}
+.dept>button{font:400 18px "Gowun Dodum";margin-bottom:4px}.dept>button small{font:13px "Noto Sans KR";color:var(--mute)}
+.task{padding:4px 0;border-top:1px dashed var(--line);font-size:14px}.task button{font-weight:600}.task button:hover,.dept>button:hover{text-decoration:underline}
+.task .ps{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.task .ps span{font-size:12px;color:var(--mute);background:var(--panel);border-radius:4px;padding:0 5px}
+.cur-f{outline:2px solid var(--ink);outline-offset:1px}
+.lay{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:12px 0}.lay legend{font-weight:600;padding:0 4px}
+.lay label{display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer}.lay input{margin-top:5px;accent-color:var(--take)}
+.org-to{color:var(--keep);font-size:12px;overflow-wrap:anywhere}
 @media(max-width:700px){.boxes{grid-template-columns:repeat(2,minmax(0,1fr))}.hide-s{display:none}}
 </style>
 </head>
@@ -86,6 +109,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 <input type="file" id="dirInput" webkitdirectory multiple hidden>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="pii.js"></script>
+<script src="organize.js"></script>
 <script>
 {
 const BUCKETS={take:{name:'가져갈 것',c:'var(--take)',desc:'수업자료·내가 만든 양식'},keep:{name:'학교에 남길 것',c:'var(--keep)',desc:'업무 인계자료'},del:{name:'파기할 것',c:'var(--del)',desc:'학생 개인정보 등'},und:{name:'아직 미정',c:'var(--und)',desc:'분류 전'}};
@@ -93,7 +117,9 @@ const CATS={hwp:['hwp','hwpx','hwt','show','cell'],text:['txt','md','rtf'],offic
 const CATNAME={hwp:'한글',office:'오피스',pdf:'PDF',text:'텍스트',img:'사진',video:'동영상',audio:'소리',zip:'압축',cert:'인증서',etc:'기타'};
 const RISK=['명렬','명단','상담','성적','생활기록','학생부','출석','연락처','전화번호','주소','가정환경','기초조사','개인정보','주민','동의서','건강','관찰','누가기록','학부모','진단','심리','행발','교우','학적','장학','돌봄','방과후 신청','수행평가','평가결과','통지표','생기부'];
 const SKIP=/^(appdata|node_modules|\.git|\$recycle\.bin|system volume information|windows|program files.*)$/i;
-const STEPS=['1. 찾기','2. 분류','3. 백업','4. 지우기'];
+const STEPS=['1. 찾기','2. 정리','3. 분류','4. 백업','5. 지우기'];
+const UNITS={year:'학년도',term:'학년도·학기',month:'연·월'};
+const ORDERS={'dept,task,date':'부서 › 업무 › 날짜','task,date':'업무 › 날짜','dept,date,task':'부서 › 날짜 › 업무','date,dept,task':'날짜 › 부서 › 업무'};
 const CHECK=[
  ['정리 전 확인',[
   ['백업한 파일을 실제로 열어 봤나요?','USB·외장하드에 복사한 파일 중 몇 개를 열어 깨지지 않았는지 확인합니다.'],
@@ -120,6 +146,12 @@ const fmt=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(0)+' KB':b<1073741824?(b/1
 const day=t=>{const d=new Date(t);return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`};
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('pcisa_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('pcisa_'+k,JSON.stringify(v))}catch(e){}}};
 let saved=store.get('buckets',{}),checks=store.get('checks',{});
+// 정리 단계: vers = 비슷한 파일 묶음에서 고른 결과(1 남김, 0 옛 버전), meta = 직접 고친 부서·업무
+let vers=store.get('vers',{}),meta=store.get('meta',{}),opt=Object.assign({unit:'year',layout:'org',order:'dept,task,date'},store.get('opt',{}));
+let tidy={sub:0,gi:0,q:'',dept:'all',task:'all'},groups=null,picks=new Map(),osel=new Set();
+const live=f=>vers[f.id]!==0;
+const per=f=>window.ORG?ORG.period(f.date,opt.unit):day(f.mtime);
+const guessBucket=t=>t==='수업자료'?'take':(t==='기타'||t==='학급운영')?'und':'keep';
 const catOf=ext=>{for(const k in CATS)if(CATS[k].includes(ext))return k;return 'etc'};
 const riskOf=name=>RISK.filter(w=>name.includes(w));
 const canPick=()=>'showDirectoryPicker' in window;
@@ -129,7 +161,12 @@ function addFile(file,path){
   if(/^(desktop\.ini|thumbs\.db|~\$)/i.test(name))return;
   const risk=riskOf(name),id=path;
   if(files.some(f=>f.id===id))return;
-  files.push({id,name,path,ext,size:file.size,mtime:file.lastModified,file,cat:catOf(ext),risk,pii:null,bucket:saved[id]||(risk.length?'del':'und')});
+  const g=window.ORG?ORG.guess(path,name):{dept:'기타',task:'기타'},m=meta[id]||{};
+  const dt=window.ORG?ORG.dateOf(name,file.lastModified):{d:new Date(file.lastModified),from:'mtime'};
+  files.push({id,name,path,ext,size:file.size,mtime:file.lastModified,file,cat:catOf(ext),risk,pii:null,
+    dept:m.dept||g.dept,task:m.task||g.task,date:dt.d,dateFrom:dt.from,
+    bucket:saved[id]||(risk.length?'del':guessBucket(m.task||g.task))});
+  groups=null;
 }
 async function walk(dir,prefix){
   for await(const [n,h] of dir.entries()){
@@ -193,7 +230,7 @@ function setBucket(ids,b){for(const id of ids){const f=files.find(x=>x.id===id);
 
 function boxes(){
   $('#boxes').innerHTML=Object.entries(BUCKETS).map(([k,v])=>{
-    const fs=files.filter(f=>f.bucket===k),sz=fs.reduce((a,f)=>a+f.size,0);
+    const fs=files.filter(f=>live(f)&&f.bucket===k),sz=fs.reduce((a,f)=>a+f.size,0);
     return `<div class="bx" style="--c:${v.c}"><div class="lab"><b>${v.name}</b><span class="n">${fs.length}</span> <small>개 · ${fmt(sz)}</small><br><small>${v.desc}</small></div></div>`}).join('');
   $('#tabs').innerHTML=STEPS.map((s,i)=>`<button class="tab" role="tab" aria-selected="${i===step}" data-s="${i}">${s}</button>`).join('');
 }
@@ -204,14 +241,107 @@ function viewFind(){
   <p class="note">아래 폴더를 하나씩 추가하세요. 하위 폴더까지 모두 살펴봅니다. AppData·Windows 같은 시스템 폴더는 건너뜁니다.</p>
   <div class="chips">${['바탕화면','문서','다운로드','사진','동영상','메신저 받은 파일','카카오톡 받은 파일','D드라이브'].map(x=>`<span class="chip">${x}</span>`).join('')}</div>
   <div class="row"><button class="b p" id="add">폴더 추가</button>${n?`<button class="b" id="reset">목록 비우기</button>`:''}</div>
-  ${n?`<div class="ok">지금까지 파일 <b>${n.toLocaleString()}</b>개, ${fmt(sz)}를 찾았어요. 파일 이름이나 내용에서 개인정보가 보이는 파일 <b>${files.filter(isRisky).length}</b>개는 '파기할 것'에 먼저 넣어 두었습니다. 내용 검사가 끝나면 아래에 종류별로 정리돼요.</div><button class="b p" data-go="1">2. 분류로 →</button>`:''}
+  ${n?`<div class="ok">지금까지 파일 <b>${n.toLocaleString()}</b>개, ${fmt(sz)}를 찾았어요. 파일 이름이나 내용에서 개인정보가 보이는 파일 <b>${files.filter(isRisky).length}</b>개는 '파기할 것'에 먼저 넣어 두었습니다. 내용 검사가 끝나면 아래에 종류별로 정리돼요.</div><button class="b p" data-go="1">2. 정리로 →</button>`:''}
   ${foundSummary()}
   <p class="note" style="margin-top:14px">사진·동영상 속 얼굴과 글자, 압축 파일 안쪽, 옛 엑셀(.xls) 숫자 칸은 검사하지 못해요. 직접 확인하세요.</p>
   <p class="note">한글 최근 문서 목록, 브라우저 즐겨찾기(내보내기)도 따로 챙기세요. 빠르게 찾으려면 Everything 프로그램에서 *.hwp, *.hwpx, *.xlsx 로 검색하면 좋습니다.</p></div>`;
 }
 
+// ---------- 2. 정리 ----------
+function getGroups(){if(!groups)groups=window.ORG?ORG.similar(files):[];return groups}
+const gDone=g=>g.files.every(f=>f.id in vers);
+function pickOf(g){
+  if(!picks.has(g.key))picks.set(g.key,gDone(g)?new Set(g.files.filter(f=>vers[f.id]===1).map(f=>f.id)):ORG.recommend(g.files));
+  return picks.get(g.key);
+}
+function decide(g,keep){for(const f of g.files)vers[f.id]=keep.has(f.id)?1:0;picks.set(g.key,new Set(keep));store.set('vers',vers)}
+function nextGroup(){
+  const gs=getGroups();
+  for(let k=1;k<=gs.length;k++){const i=(tidy.gi+k)%gs.length;if(!gDone(gs[i])){tidy.gi=i;return}}
+}
+function setMeta(ids,patch){
+  for(const id of ids){const f=files.find(x=>x.id===id);if(!f)continue;Object.assign(f,patch);meta[id]={dept:f.dept,task:f.task}}
+  store.set('meta',meta);render();
+}
+
+function viewTidy(){
+  if(!files.length)return `<div class="panel empty">먼저 1단계에서 폴더를 추가하세요.</div>`;
+  const gs=getGroups(),left=gs.filter(g=>!gDone(g)).length;
+  return `<div class="panel"><h2>2. 정리 — 겹치는 파일 고르고, 부서·업무·날짜로 묶기</h2>
+  <div class="sub" role="tablist">
+   <button class="tab" role="tab" aria-selected="${tidy.sub===0}" data-sub="0">① 비슷한 파일 고르기<small>${gs.length?`남은 묶음 ${left} / ${gs.length}`:'없음'}</small></button>
+   <button class="tab" role="tab" aria-selected="${tidy.sub===1}" data-sub="1">② 부서·업무·날짜로 묶기</button></div>
+  ${tidy.sub===0?viewGroups(gs,left):viewOrg()}</div>`;
+}
+
+function viewGroups(gs,left){
+  const toOrg=`<button class="b p" data-sub="1">② 부서·업무·날짜로 묶기 →</button>`;
+  if(!gs.length)return `<div class="ok">이름이 비슷한 문서가 없어요. 바로 ②로 넘어가세요.</div>${toOrg}`;
+  tidy.gi=Math.min(tidy.gi,gs.length-1);
+  const g=gs[tidy.gi],pk=pickOf(g),done=gDone(g),newest=g.files[0].mtime,big=Math.max(...g.files.map(f=>f.size));
+  const one=fn=>g.files.filter(fn).length===1,twin=f=>g.files.some(o=>o!==f&&o.size===f.size&&o.ext===f.ext);
+  const old=files.filter(f=>!live(f)).length;
+  return `<p class="note">'최종', '수정', '복사본', 날짜만 다른 문서를 한데 모았어요. <b>남길 파일에 체크</b>하세요. 체크하지 않은 파일은 '옛 버전'이 되어 백업에서 빠집니다. 이 앱이 파일을 지우지는 않아요.</p>
+  <div class="card">
+   <div class="row" style="justify-content:space-between"><b>묶음 ${tidy.gi+1} / ${gs.length}</b><span class="tag ${done?'t-ok':''}">${done?'고름':'아직 안 고름'}</span></div>
+   <h3 class="gl">‘${esc(g.label)}’ 비슷한 파일 ${g.files.length}개</h3>
+   ${ORG.datedApart(g.files)?'<div class="note">이름 속 날짜가 서로 달라요. 버전이 아니라 날짜마다 따로 쓴 문서(회의록 등)일 수 있어 모두 체크해 두었어요.</div>':''}
+   <ul class="vers">${g.files.map(f=>`<li class="${pk.has(f.id)?'on':''}"><label><input type="checkbox" data-pick="${esc(f.id)}"${pk.has(f.id)?' checked':''}><span><b>${esc(f.name)}</b>${f.mtime===newest&&one(x=>x.mtime===newest)?'<span class="tag t-ok">가장 최근</span>':''}${f.size===big&&one(x=>x.size===big)?'<span class="tag">가장 큼</span>':''}${twin(f)?'<span class="tag t-dup">크기 같음 · 같은 파일일 수도</span>':''}${isRisky(f)?'<span class="tag t-del">개인정보 의심</span>':''}
+     <div class="path">${esc(f.path)}</div><div class="note">${day(f.mtime)} 수정 · ${fmt(f.size)}</div></span></label></li>`).join('')}</ul>
+   <div class="row"><button class="b" data-gnav="-1"${tidy.gi?'':' disabled'}>← 이전</button><button class="b" id="pickRec">추천대로</button><button class="b" id="pickAll">모두 남기기</button><button class="b p" id="gok">${pk.size}개 남기고 다음 →</button></div>
+  </div>
+  ${left>1?`<div class="row" style="margin-top:10px"><button class="b" id="autoRest">남은 ${left}묶음 모두 추천대로</button><span class="note">추천: 확장자마다 가장 최근 파일 하나 (hwp와 pdf가 같이 있으면 둘 다)</span></div>`:''}
+  <details class="glist"><summary>묶음 목록 ${gs.length}개 보기</summary><div class="chips">${gs.map((x,i)=>`<button class="chip${i===tidy.gi?' cur':''}${gDone(x)?' dn':''}" data-gj="${i}">${gDone(x)?'✓ ':''}${esc(x.label.slice(0,24))} · ${x.files.length}</button>`).join('')}</div></details>
+  ${left?'':`<div class="ok">모든 묶음을 골랐어요. 옛 버전 ${old}개는 백업하지 않습니다.</div>${toOrg}`}`;
+}
+
+function orgList(){
+  const q=tidy.q.toLowerCase();
+  return files.filter(f=>live(f)&&f.bucket!=='del'&&(tidy.dept==='all'||f.dept===tidy.dept)&&(tidy.task==='all'||f.task===tidy.task)&&(!q||f.path.toLowerCase().includes(q)));
+}
+function viewOrg(){
+  if(!window.ORG)return '<div class="warn">정리 도구(organize.js)를 불러오지 못했어요.</div>';
+  const L=files.filter(f=>live(f)&&f.bucket!=='del'),nDel=files.filter(f=>live(f)&&f.bucket==='del').length;
+  const tree={};
+  for(const f of L){const t=(tree[f.dept]??={})[f.task]??={},p=per(f);t[p]=(t[p]||0)+1}
+  const cnt=o=>Object.values(o).reduce((a,v)=>a+(typeof v==='number'?v:cnt(v)),0);
+  const depts=Object.keys(tree).sort((a,b)=>(a==='기타')-(b==='기타')||cnt(tree[b])-cnt(tree[a]));
+  const allDepts=[...new Set([...ORG.DEPTS,...depts])],allTasks=[...new Set([...ORG.TASKS.map(t=>t[0]),...L.map(f=>f.task),'기타'])];
+  const v=orgList(),shown=v.slice(0,500),opt2=(o,cur)=>Object.entries(o).map(([k,n])=>`<option value="${esc(k)}"${k===cur?' selected':''}>${esc(n)}</option>`).join('');
+  const filtered=tidy.dept!=='all'||tidy.task!=='all'||tidy.q;
+  return `<p class="note">파일 이름과 폴더 이름을 보고 부서·업무를 짐작하고, 날짜는 파일 이름 속 날짜(없으면 수정한 날짜)로 학년도(3월~다음 해 2월)를 정했어요. 틀린 건 표에서 바로 고치세요. 4단계 백업 때 이 순서대로 폴더가 만들어집니다.</p>
+  <div class="row">
+   <label class="note">폴더 순서 <select id="order">${opt2(ORDERS,opt.order)}</select></label>
+   <label class="note">날짜 단위 <select id="unit">${opt2(UNITS,opt.unit)}</select></label>
+  </div>
+  <div class="tree">${depts.map(d=>`<div class="dept${tidy.dept===d&&tidy.task==='all'?' cur-f':''}"><button data-of="${esc(d)}|all">${esc(d)} <small>${cnt(tree[d])}개</small></button>
+   ${Object.entries(tree[d]).sort((a,b)=>cnt(b[1])-cnt(a[1])).map(([t,ps])=>`<div class="task${tidy.dept===d&&tidy.task===t?' cur-f':''}"><button data-of="${esc(d)}|${esc(t)}">${esc(t)} · ${cnt(ps)}</button><div class="ps">${Object.entries(ps).sort().map(([p,n])=>`<span>${esc(p)} ${n}</span>`).join('')}</div></div>`).join('')}</div>`).join('')}</div>
+  ${nDel?`<p class="note">'파기할 것' ${nDel}개는 백업하지 않으니 여기서 뺐어요.</p>`:''}
+  <div class="row">
+   <input type="search" id="oq" placeholder="파일 이름·경로 검색" value="${esc(tidy.q)}">
+   <select id="odept">${opt2({all:'모든 부서',...Object.fromEntries(depts.map(d=>[d,d]))},tidy.dept)}</select>
+   <select id="otask">${opt2({all:'모든 업무',...Object.fromEntries(allTasks.filter(t=>L.some(f=>f.task===t)).map(t=>[t,t]))},tidy.task)}</select>
+   ${filtered?'<button class="b" id="oclear">전체 보기</button>':''}
+  </div>
+  <div class="row" style="margin-top:10px"><span class="note">${v.length.toLocaleString()}개${v.length>500?' (앞 500개 표시)':''} · 선택 ${osel.size}개 →</span>
+   <span style="width:9em"><input type="text" list="deptList" id="setDept" placeholder="부서"></span>
+   <span style="width:10em"><input type="text" list="taskList" id="setTask" placeholder="업무"></span>
+   <button class="b" id="applyMeta"${osel.size?'':' disabled'}>선택한 파일에 적용</button></div>
+  <datalist id="deptList">${allDepts.map(d=>`<option value="${esc(d)}">`).join('')}</datalist>
+  <datalist id="taskList">${allTasks.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>
+  <div class="scroll"><table><thead><tr><th><input type="checkbox" id="oall" aria-label="보이는 파일 모두 선택"></th><th>파일 → 백업될 폴더</th><th style="width:9em">부서</th><th style="width:10em">업무</th><th>날짜</th></tr></thead><tbody>
+  ${shown.map(f=>`<tr><td><input type="checkbox" data-osel="${esc(f.id)}"${osel.has(f.id)?' checked':''}></td>
+   <td><div>${esc(f.name)}</div><div class="org-to">→ ${esc(ORG.folderOf(f,opt.unit,opt.order.split(',')))}/</div><div class="path">${esc(f.path)}</div></td>
+   <td><input type="text" list="deptList" data-md="${esc(f.id)}" value="${esc(f.dept)}" aria-label="부서"></td>
+   <td><input type="text" list="taskList" data-mt="${esc(f.id)}" value="${esc(f.task)}" aria-label="업무"></td>
+   <td class="num">${esc(per(f))}<div class="note">${f.dateFrom==='name'?'이름 속 날짜':'수정한 날짜'}</div></td></tr>`).join('')||`<tr><td colspan="5" class="empty">조건에 맞는 파일이 없어요.</td></tr>`}
+  </tbody></table></div>
+  <div class="row" style="margin-top:12px"><button class="b p" data-go="2">3. 분류로 →</button></div>`;
+}
+
+// ---------- 3. 분류 ----------
 function visible(){
-  let r=files.filter(f=>(filt.cat==='all'||f.cat===filt.cat)&&(filt.bucket==='all'||f.bucket===filt.bucket)&&(filt.risk==='all'||(filt.risk==='any'&&isRisky(f))||(filt.risk==='content'&&piiLevel(f)>=2)||(filt.risk==='name'&&f.risk.length)||(filt.risk==='fail'&&f.pii&&f.pii.fail)||(filt.risk==='clean'&&!isRisky(f)))&&(!filt.q||f.path.toLowerCase().includes(filt.q.toLowerCase())));
+  let r=files.filter(f=>live(f)&&(filt.cat==='all'||f.cat===filt.cat)&&(filt.bucket==='all'||f.bucket===filt.bucket)&&(filt.risk==='all'||(filt.risk==='any'&&isRisky(f))||(filt.risk==='content'&&piiLevel(f)>=2)||(filt.risk==='name'&&f.risk.length)||(filt.risk==='fail'&&f.pii&&f.pii.fail)||(filt.risk==='clean'&&!isRisky(f)))&&(!filt.q||f.path.toLowerCase().includes(filt.q.toLowerCase())));
   const s={risk:(a,b)=>piiLevel(b)-piiLevel(a)||(b.pii?b.pii.total:0)-(a.pii?a.pii.total:0)||b.risk.length-a.risk.length||b.mtime-a.mtime,size:(a,b)=>b.size-a.size,date:(a,b)=>b.mtime-a.mtime,name:(a,b)=>a.name.localeCompare(b.name,'ko')}[filt.sort];
   return r.sort(s);
 }
@@ -225,8 +355,8 @@ function viewSort(){
   if(!files.length)return `<div class="panel empty">먼저 1단계에서 폴더를 추가하세요.</div>`;
   const v=visible(),shown=v.slice(0,500);
   const opt=(o,cur)=>Object.entries(o).map(([k,n])=>`<option value="${k}"${k===cur?' selected':''}>${n}</option>`).join('');
-  return `<div class="panel"><h2>2. 분류 — 상자에 나눠 담기</h2>${foundSummary()}
-  <p class="note">파일마다 라벨을 누르거나, 여러 개를 체크한 뒤 한꺼번에 담으세요. 빨간 표시는 파일 내용에서 주민번호·휴대폰 번호 같은 형식을 찾았거나, 파일 이름에 개인정보 관련 낱말이 있다는 뜻이에요. 번호는 가려서 보여 줍니다. 학생 개인정보 파일은 개인 USB로 가져가지 말고 학교 지침에 따라 파기합니다.</p>
+  return `<div class="panel"><h2>3. 분류 — 상자에 나눠 담기</h2>${foundSummary()}
+  <p class="note">파일마다 라벨을 누르거나, 여러 개를 체크한 뒤 한꺼번에 담으세요. 빨간 표시는 파일 내용에서 주민번호·휴대폰 번호 같은 형식을 찾았거나, 파일 이름에 개인정보 관련 낱말이 있다는 뜻이에요. 번호는 가려서 보여 줍니다. 학생 개인정보 파일은 개인 USB로 가져가지 말고 학교 지침에 따라 파기합니다. 2단계에서 정한 업무를 보고 수업자료는 '가져갈 것', 업무 자료는 '학교에 남길 것'에 먼저 넣어 두었으니 확인하세요.${files.some(f=>!live(f))?` 옛 버전 ${files.filter(f=>!live(f)).length}개는 목록에서 뺐어요.`:''}</p>
   <div class="row">
    <input type="search" id="q" placeholder="파일 이름·경로 검색" value="${esc(filt.q)}">
    <select id="cat">${opt({all:'모든 종류',...CATNAME},filt.cat)}</select>
@@ -238,43 +368,54 @@ function viewSort(){
    ${Object.entries(BUCKETS).map(([k,b])=>`<button class="b" data-bulk="${k}" ${sel.size?'':'disabled'} style="border-color:${b.c}">${b.name}</button>`).join('')}</div>
   <div class="scroll"><table><thead><tr><th><input type="checkbox" id="all" aria-label="보이는 파일 모두 선택"></th><th>파일</th><th class="hide-s">종류</th><th>크기</th><th class="hide-s">수정일</th><th>상자</th></tr></thead><tbody>
   ${shown.map(f=>`<tr><td><input type="checkbox" data-sel="${esc(f.id)}"${sel.has(f.id)?' checked':''}></td>
-   <td><div>${esc(f.name)}</div><div class="path">${esc(f.path)}</div>${hitLine(f)}${f.risk.length?`<div class="risk">이름에 '${esc(f.risk.join(', '))}'</div>`:''}</td>
+   <td><div>${esc(f.name)}</div><div class="path">${esc(f.path)}</div><div class="org-to">${esc(f.dept)} › ${esc(f.task)} › ${esc(per(f))}</div>${hitLine(f)}${f.risk.length?`<div class="risk">이름에 '${esc(f.risk.join(', '))}'</div>`:''}</td>
    <td class="hide-s">${CATNAME[f.cat]}</td><td class="num">${fmt(f.size)}</td><td class="num hide-s">${day(f.mtime)}</td>
    <td><div class="bk">${Object.entries(BUCKETS).filter(([k])=>k!=='und').map(([k,b])=>`<button style="--c:${b.c}" class="${f.bucket===k?'on':''}" data-b="${k}" data-id="${esc(f.id)}">${b.name.split(' ')[0].replace('학교에','남김')}</button>`).join('')}</div></td></tr>`).join('')||`<tr><td colspan="6" class="empty">조건에 맞는 파일이 없어요.</td></tr>`}
   </tbody></table></div>
-  <div class="row" style="margin-top:12px"><button class="b" id="csv">파일 목록 CSV 저장</button><button class="b p" data-go="2">3. 백업으로 →</button></div></div>`;
+  <div class="row" style="margin-top:12px"><button class="b" id="csv">파일 목록 CSV 저장</button><button class="b p" data-go="3">4. 백업으로 →</button></div></div>`;
 }
 
 function viewBackup(){
-  const take=files.filter(f=>f.bucket==='take'),keep=files.filter(f=>f.bucket==='keep');
-  const und=files.filter(f=>f.bucket==='und').length;
+  const take=files.filter(f=>live(f)&&f.bucket==='take'),keep=files.filter(f=>live(f)&&f.bucket==='keep');
+  const und=files.filter(f=>live(f)&&f.bucket==='und').length,old=files.filter(f=>!live(f)).length;
+  const ex=plan([...keep,...take].slice(0,1))[0];
   const tot=[...take,...keep].reduce((a,f)=>a+f.size,0);
-  return `<div class="panel"><h2>3. 백업 — 상자째로 옮기기</h2>
+  return `<div class="panel"><h2>4. 백업 — 상자째로 옮기기</h2>
   ${scan.on?'<div class="warn">아직 파일 내용 검사 중이에요. 끝난 뒤 백업하면 개인정보 파일이 섞이지 않아요.</div>':''}
-  ${files.some(f=>f.bucket==='take'&&isRisky(f))?'<div class="warn">\'가져갈 것\'에 개인정보가 보이는 파일이 있어요. 2단계에서 \'개인정보 의심 전부\'로 걸러 다시 확인하세요.</div>':''}
-  ${und?`<div class="warn">아직 분류하지 않은 파일이 ${und}개 있어요. 2단계에서 먼저 정리하세요.</div>`:''}
-  <p>'가져갈 것' ${take.length}개와 '학교에 남길 것' ${keep.length}개, 모두 ${fmt(tot)}를 복사합니다. 백업 위치에 <b>가져갈것</b>, <b>학교에남길것</b> 폴더가 따로 만들어지고 원래 폴더 구조는 그대로 유지됩니다. '파기할 것'은 복사하지 않아요.</p>
+  ${files.some(f=>live(f)&&f.bucket==='take'&&isRisky(f))?'<div class="warn">\'가져갈 것\'에 개인정보가 보이는 파일이 있어요. 3단계에서 \'개인정보 의심 전부\'로 걸러 다시 확인하세요.</div>':''}
+  ${und?`<div class="warn">아직 분류하지 않은 파일이 ${und}개 있어요. 3단계에서 먼저 정리하세요.</div>`:''}
+  <p>'가져갈 것' ${take.length}개와 '학교에 남길 것' ${keep.length}개, 모두 ${fmt(tot)}를 복사합니다. 백업 위치에 <b>가져갈것</b>, <b>학교에남길것</b> 폴더가 따로 만들어져요. '파기할 것'${old?`과 옛 버전 ${old}개`:''}는 복사하지 않아요.</p>
+  <fieldset class="lay"><legend>백업 폴더 모양</legend>
+   <label><input type="radio" name="layout" value="org"${opt.layout==='org'?' checked':''}><span>부서·업무·날짜로 정리해서 (${esc(ORDERS[opt.order])}, ${esc(UNITS[opt.unit])})${ex&&opt.layout==='org'?`<div class="org-to">예) ${esc(ex[1])}</div>`:''}</span></label>
+   <label><input type="radio" name="layout" value="orig"${opt.layout==='orig'?' checked':''}><span>원래 폴더 구조 그대로${ex&&opt.layout==='orig'?`<div class="org-to">예) ${esc(ex[1])}</div>`:''}</span></label></fieldset>
   <div class="row">
-   <button class="b p" id="toFolder" ${canPick()&&tot?'':'disabled'}>USB·외장하드 폴더로 복사</button>
-   <button class="b" id="toZip" ${tot?'':'disabled'}>ZIP으로 내려받기</button>
+   <button class="b p" id="toFolder" ${canPick()&&(take.length+keep.length)?'':'disabled'}>USB·외장하드 폴더로 복사</button>
+   <button class="b" id="toZip" ${(take.length+keep.length)?'':'disabled'}>ZIP으로 내려받기</button>
   </div>
   ${canPick()?'':'<p class="note">이 브라우저는 폴더 복사를 지원하지 않아 ZIP만 쓸 수 있어요. 크롬이나 엣지에서 열면 폴더로 바로 복사됩니다.</p>'}
   <p class="note">ZIP은 용량이 크면(약 2GB 이상) 실패할 수 있어요. 큰 동영상은 직접 복사하세요.</p>
   <div id="prog" hidden><div class="bar"><i id="pbar"></i></div><div class="note" id="ptxt"></div></div>
   <div id="result"></div>
-  <button class="b p" data-go="3" style="margin-top:10px">4. 지우기로 →</button></div>`;
+  <button class="b p" data-go="4" style="margin-top:10px">5. 지우기로 →</button></div>`;
 }
 
+// 백업할 파일마다 [파일, 백업 안의 경로]
+const backupList=()=>files.filter(f=>live(f)&&(f.bucket==='take'||f.bucket==='keep'));
+function plan(list){
+  const top=f=>f.bucket==='take'?'가져갈것':'학교에남길것';
+  if(opt.layout!=='org'||!window.ORG)return list.map(f=>[f,top(f)+'/'+f.path]);
+  const paths=ORG.uniquePaths(list.map(f=>[top(f)+'/'+ORG.folderOf(f,opt.unit,opt.order.split(',')),f.name]));
+  return list.map((f,i)=>[f,paths[i]]);
+}
 async function copyToFolder(){
   let dest;try{dest=await window.showDirectoryPicker({id:'dest',mode:'readwrite'})}catch(e){return}
-  const list=files.filter(f=>f.bucket==='take'||f.bucket==='keep');
+  const list=plan(backupList());
   progress(0,list.length);let ok=0,fail=[];
-  for(const [i,f] of list.entries()){
+  for(const [i,[f,rel]] of list.entries()){
     try{
-      let d=await dest.getDirectoryHandle(f.bucket==='take'?'가져갈것':'학교에남길것',{create:true});
-      const parts=f.path.split('/');parts.pop();
+      const parts=rel.split('/'),name=parts.pop();let d=dest;
       for(const p of parts)d=await d.getDirectoryHandle(p,{create:true});
-      const fh=await d.getFileHandle(f.name,{create:true}),w=await fh.createWritable();
+      const fh=await d.getFileHandle(name,{create:true}),w=await fh.createWritable();
       await w.write(f.file);await w.close();
       const back=await fh.getFile();
       if(back.size===f.size)ok++;else fail.push(f.path);
@@ -285,8 +426,8 @@ async function copyToFolder(){
 }
 async function copyToZip(){
   if(!window.JSZip){$('#result').innerHTML='<div class="warn">ZIP 도구를 불러오지 못했어요. 인터넷 연결을 확인하세요.</div>';return}
-  const zip=new JSZip(),list=files.filter(f=>f.bucket==='take'||f.bucket==='keep');
-  for(const f of list)zip.file((f.bucket==='take'?'가져갈것/':'학교에남길것/')+f.path,f.file);
+  const zip=new JSZip(),list=plan(backupList());
+  for(const [f,rel] of list)zip.file(rel,f.file);
   progress(0,100);
   const blob=await zip.generateAsync({type:'blob',streamFiles:true},m=>progress(Math.round(m.percent),100,'압축'));
   save(blob,`PC백업_${day(Date.now()).replace(/\./g,'')}.zip`);
@@ -300,33 +441,44 @@ function report(ok,fail,where){
 }
 function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 function csv(){
-  const rows=[['상자','파일 이름','경로','종류','크기(바이트)','수정일','이름 속 낱말','내용에서 찾은 개인정보(건수)','검사 상태']].concat(files.map(f=>[BUCKETS[f.bucket].name,f.name,f.path,CATNAME[f.cat],f.size,day(f.mtime),f.risk.join(' '),f.pii?Object.entries(f.pii.hits).map(([t,h])=>PII.TYPES[t].name+' '+h.n).join(' / '):'',!f.pii?'검사 안 함':f.pii.fail?'검사 못함('+f.pii.note+')':f.pii.skipped?'대상 아님':'검사함']));
+  const rows=[['상자','버전','부서','업무','날짜','파일 이름','경로','종류','크기(바이트)','수정일','이름 속 낱말','내용에서 찾은 개인정보(건수)','검사 상태']].concat(files.map(f=>[BUCKETS[f.bucket].name,f.id in vers?(vers[f.id]?'남김':'옛 버전'):'',f.dept,f.task,per(f),f.name,f.path,CATNAME[f.cat],f.size,day(f.mtime),f.risk.join(' '),f.pii?Object.entries(f.pii.hits).map(([t,h])=>PII.TYPES[t].name+' '+h.n).join(' / '):'',!f.pii?'검사 안 함':f.pii.fail?'검사 못함('+f.pii.note+')':f.pii.skipped?'대상 아님':'검사함']));
   save(new Blob(['\ufeff'+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n')],{type:'text/csv'}),'PC파일목록.csv');
 }
 
 function viewDelete(){
-  const del=files.filter(f=>f.bucket==='del'),backed=store.get('backedUp',0);
+  const del=files.filter(f=>live(f)&&f.bucket==='del'),old=files.filter(f=>!live(f)),backed=store.get('backedUp',0);
   let i=0;
-  return `<div class="panel"><h2>4. 지우기 — 되돌릴 수 없으니 순서대로</h2>
-  ${backed?'':'<div class="warn">아직 3단계 백업 기록이 없어요. 백업부터 하세요.</div>'}
+  return `<div class="panel"><h2>5. 지우기 — 되돌릴 수 없으니 순서대로</h2>
+  ${backed?'':'<div class="warn">아직 4단계 백업 기록이 없어요. 백업부터 하세요.</div>'}
   <p class="note">이 앱은 파일을 직접 지우지 않아요. 아래 순서대로 하면 바탕화면·문서·다운로드·브라우저 기록이 Windows 계정과 함께 한 번에 지워집니다.</p>
   ${CHECK.map(([g,items])=>`<div class="grp">${g}</div><ul class="ck">${items.map(([t,d])=>{const k='c'+(i++);return `<li class="${checks[k]?'done':''}"><input type="checkbox" id="${k}" data-ck="${k}"${checks[k]?' checked':''}><label for="${k}"><h3>${t}</h3><p>${d}</p></label></li>`}).join('')}</ul>`).join('')}
   <div class="grp">'파기할 것' 목록 (${del.length}개)</div>
   <p class="note">C드라이브 사용자 폴더에 있던 파일은 계정 삭제로 함께 지워지고, D드라이브 등에 있던 파일은 직접 지우세요.</p>
   ${del.length?`<div class="scroll" style="max-height:40vh"><table><tbody>${del.map(f=>`<tr><td>${esc(f.name)}<div class="path">${esc(f.path)}</div>${hitLine(f)}</td><td class="num">${fmt(f.size)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">없음</p>'}
+  ${old.length?`<div class="grp">옛 버전 (${old.length}개)</div><p class="note">2단계에서 남기지 않기로 한 파일이에요. 백업하지 않았으니 C드라이브 사용자 폴더 밖(D드라이브 등)에 있으면 직접 지우세요.</p><details><summary class="note">목록 보기</summary><div class="scroll" style="max-height:40vh"><table><tbody>${old.map(f=>`<tr><td>${esc(f.name)}<div class="path">${esc(f.path)}</div></td><td class="num">${fmt(f.size)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
   <div class="row" style="margin-top:12px"><button class="b" id="resetCk">체크 초기화</button></div></div>`;
 }
 
 function render(){
   boxes();bar();
-  $('#view').innerHTML=[viewFind,viewSort,viewBackup,viewDelete][step]();
+  $('#view').innerHTML=[viewFind,viewTidy,viewSort,viewBackup,viewDelete][step]();
 }
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-ck]');if(!t)return;
   if(t.dataset.s){step=+t.dataset.s;render()}
   else if(t.dataset.go){step=+t.dataset.go;render();scrollTo({top:0,behavior:'smooth'})}
   else if(t.id==='add')pickFolder();
-  else if(t.id==='reset'){scan.stop=true;files=[];sel.clear();render()}
+  else if(t.id==='reset'){scan.stop=true;files=[];groups=null;picks.clear();sel.clear();osel.clear();render()}
+  else if(t.dataset.sub){tidy.sub=+t.dataset.sub;render()}
+  else if(t.dataset.gnav){tidy.gi=Math.max(0,tidy.gi+ +t.dataset.gnav);render()}
+  else if(t.dataset.gj){tidy.gi=+t.dataset.gj;render()}
+  else if(t.id==='pickRec'){const g=getGroups()[tidy.gi];picks.set(g.key,ORG.recommend(g.files));render()}
+  else if(t.id==='pickAll'){const g=getGroups()[tidy.gi];picks.set(g.key,new Set(g.files.map(f=>f.id)));render()}
+  else if(t.id==='gok'){const g=getGroups()[tidy.gi];decide(g,pickOf(g));nextGroup();render()}
+  else if(t.id==='autoRest'){for(const g of getGroups())if(!gDone(g))decide(g,pickOf(g));render()}
+  else if(t.dataset.of){const i=t.dataset.of.lastIndexOf('|');tidy.dept=t.dataset.of.slice(0,i);tidy.task=t.dataset.of.slice(i+1);render()}
+  else if(t.id==='oclear'){tidy.dept=tidy.task='all';tidy.q='';render()}
+  else if(t.id==='applyMeta'){const p={},d=$('#setDept').value.trim(),k=$('#setTask').value.trim();if(d)p.dept=d;if(k)p.task=k;if(d||k){setMeta([...osel],p);osel.clear();render()}}
   else if(t.id==='stopScan'){scan.stop=true}
   else if(t.dataset.b)setBucket([t.dataset.id],t.dataset.b);
   else if(t.dataset.bulk){setBucket([...sel],t.dataset.bulk);sel.clear();render()}
@@ -340,9 +492,16 @@ document.addEventListener('change',e=>{
   if(t.dataset.sel!==undefined){t.checked?sel.add(t.dataset.sel):sel.delete(t.dataset.sel);render()}
   else if(t.id==='all'){visible().slice(0,500).forEach(f=>t.checked?sel.add(f.id):sel.delete(f.id));render()}
   else if(['cat','bucket','sort','risk'].includes(t.id)){filt[t.id]=t.value;render()}
+  else if(t.dataset.pick!==undefined){const g=getGroups()[tidy.gi],pk=pickOf(g);t.checked?pk.add(t.dataset.pick):pk.delete(t.dataset.pick);render()}
+  else if(t.dataset.osel!==undefined){t.checked?osel.add(t.dataset.osel):osel.delete(t.dataset.osel);render()}
+  else if(t.id==='oall'){orgList().slice(0,500).forEach(f=>t.checked?osel.add(f.id):osel.delete(f.id));render()}
+  else if(t.dataset.md!==undefined&&t.value.trim())setMeta([t.dataset.md],{dept:t.value.trim()});
+  else if(t.dataset.mt!==undefined&&t.value.trim())setMeta([t.dataset.mt],{task:t.value.trim()});
+  else if(t.id==='odept'||t.id==='otask'){tidy[t.id.slice(1)]=t.value;render()}
+  else if(t.id==='unit'||t.id==='order'||t.name==='layout'){opt[t.name==='layout'?'layout':t.id]=t.value;store.set('opt',opt);render()}
   else if(t.dataset.ck){checks[t.dataset.ck]=t.checked;store.set('checks',checks);t.closest('li').classList.toggle('done',t.checked)}
 });
-let qt;document.addEventListener('input',e=>{if(e.target.id==='q'){clearTimeout(qt);qt=setTimeout(()=>{filt.q=e.target.value;render();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)}});
+let qt;document.addEventListener('input',e=>{const id=e.target.id;if(id==='q'||id==='oq'){clearTimeout(qt);qt=setTimeout(()=>{if(id==='q')filt.q=e.target.value;else tidy.q=e.target.value;render();const q=$('#'+id);q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)}});
 render();
 }
 </script>

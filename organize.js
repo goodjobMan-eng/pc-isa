@@ -1,0 +1,199 @@
+/* PC 이사 도우미 — 정리 엔진
+   1) 이름이 비슷한 파일(최종·수정·복사본·날짜만 다른 것)을 묶는다(similar)
+   2) 파일마다 부서·업무·날짜를 추측한다(guess, dateOf, period)
+   3) 백업할 때 쓸 폴더 경로를 만든다(folderOf) */
+(function (root) {
+  'use strict';
+
+  // ---------- 1. 비슷한 이름 묶기 ----------
+  // 긴 낱말부터 지워야 '최최종'이 '최종'보다 먼저 빠진다
+  const VER_KO = ['진짜최종', '최최종', '최종본', '최종', '수정본', '수정안', '수정', '완성본', '완성',
+    '확정본', '확정', '제출용', '원본', '사본', '복사본', '백업', '초안', '검토본', '검토', '보완', '새파일'];
+  const VER_EN = /(^|[^a-z])(final|copy|new|old|rev|draft|edit(?:ed)?)(?![a-z])/g;
+  const DOC_CATS = new Set(['hwp', 'office', 'pdf', 'text']);
+
+  function stem(name) {
+    let s = String(name).normalize('NFC').toLowerCase().replace(/\.[a-z0-9]{1,5}$/, '');
+    s = s.replace(/-\s*복사본/g, ' ').replace(/\s*[(\[]\d{1,3}[)\]]/g, ' ');
+    // 날짜: 2024.12.03 / 2024-12-3 / 2024년 12월 3일 / 20241203 / 241203 / 12월 3일
+    s = s.replace(/(19|20)\d{2}\s*[.\-_\/년]\s*\d{1,2}\s*[.\-_\/월]\s*\d{1,2}\s*일?/g, ' ');
+    s = s.replace(/(^|\D)(?:19|20)?\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)/g, '$1 ');
+    s = s.replace(/\d{1,2}\s*월\s*\d{1,2}\s*일/g, ' ');
+    // 버전: v2, ver1.3, rev3, 2차, 3차수정
+    s = s.replace(/(^|[^a-z])(?:v|ver\.?|rev\.?)\s*\d+(?:\.\d+)*/g, '$1 ');
+    s = s.replace(/\d+\s*차(?:\s*수정)?/g, ' ');
+    for (const w of VER_KO) s = s.split(w).join(' ');
+    s = s.replace(VER_EN, '$1 ');
+    s = s.replace(/[\s_\-.,()\[\]{}~!@#$%^&+=·'"]+/g, ' ').trim();
+    // 끝에 붙은 1~2자리 번호(계획서2, 계획서 3)는 버전으로 본다
+    s = s.replace(/(?<=[가-힣a-z ])\s?\d{1,2}$/, '').trim();
+    return s.replace(/\s+/g, '');
+  }
+
+  function bigrams(s) { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const b = s.slice(i, i + 2); m.set(b, (m.get(b) || 0) + 1) } return m }
+  function dice(a, b) {
+    if (a === b) return 1;
+    if (a.length < 2 || b.length < 2) return 0;
+    const A = bigrams(a), B = bigrams(b); let n = 0;
+    for (const [k, v] of A) n += Math.min(v, B.get(k) || 0);
+    return 2 * n / (a.length - 1 + b.length - 1);
+  }
+
+  const dirOf = p => { const i = p.lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i) };
+
+  /* files: [{id,name,path,cat,size,mtime,ext}] → [{key,label,files:[...]}], 2개 이상인 묶음만 */
+  function similar(files) {
+    const byKey = new Map();
+    for (const f of files) {
+      if (!DOC_CATS.has(f.cat)) continue;
+      const k = stem(f.name);
+      if (!k) continue;
+      // '공문', '자료'처럼 짧고 흔한 이름은 같은 폴더 안에서만 묶는다
+      const key = k.length >= 4 ? k : dirOf(f.path) + '|' + k;
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key).push(f);
+    }
+    // 이름이 거의 같은 묶음끼리 합치기 (오타·띄어쓰기·낱말 한두 개 차이)
+    const keys = [...byKey.keys()], parent = new Map(keys.map(k => [k, k]));
+    const find = k => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k) } return k };
+    const buckets = new Map();
+    for (const k of keys) { if (k.includes('|') || k.length < 6) continue; const b = k.slice(0, 2); if (!buckets.has(b)) buckets.set(b, []); buckets.get(b).push(k) }
+    for (const list of buckets.values()) {
+      if (list.length > 600) continue;
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j];
+        if (Math.abs(a.length - b.length) > Math.max(2, a.length * 0.2)) continue;
+        if (dice(a, b) >= 0.85) parent.set(find(a), find(b));
+      }
+    }
+    const merged = new Map();
+    for (const k of keys) { const r = find(k); if (!merged.has(r)) merged.set(r, []); merged.get(r).push(...byKey.get(k)) }
+    const out = [];
+    for (const [key, fs] of merged) {
+      if (fs.length < 2) continue;
+      fs.sort((a, b) => b.mtime - a.mtime);
+      out.push({ key, label: fs[0].name.replace(/\.[^.]+$/, ''), files: fs });
+    }
+    // 파일이 많은 묶음, 최근 묶음 먼저
+    return out.sort((a, b) => b.files.length - a.files.length || b.files[0].mtime - a.files[0].mtime);
+  }
+
+  /* 이름 속 날짜가 서로 다르면(회의록_1203, 회의록_1210) 버전이 아니라 다른 문서일 수 있다 */
+  function datedApart(files) {
+    const ds = new Set();
+    for (const f of files) { const r = dateOf(f.name, 0); if (r.from === 'name') ds.add(r.d.getTime()) }
+    return ds.size > 1;
+  }
+
+  /* 추천: 확장자마다 가장 최근 것 하나 (hwp와 pdf가 같이 있으면 둘 다 남김).
+     이름 속 날짜가 서로 다르면 모두 남김 */
+  function recommend(files) {
+    if (datedApart(files)) return new Set(files.map(f => f.id));
+    const seen = new Set(), keep = new Set();
+    for (const f of [...files].sort((a, b) => b.mtime - a.mtime)) {
+      const fam = f.ext === 'hwpx' ? 'hwp' : f.ext === 'docx' ? 'doc' : f.ext === 'xlsx' ? 'xls' : f.ext === 'pptx' ? 'ppt' : f.ext;
+      if (!seen.has(fam)) { seen.add(fam); keep.add(f.id) }
+    }
+    return keep;
+  }
+
+  // ---------- 2. 부서·업무 추측 ----------
+  // [업무, 기본 부서, 낱말들] — 낱말은 소문자로
+  const TASKS = [
+    ['학교폭력', '생활인권부', ['학교폭력', '학폭', '전담기구', '심의위원회', '사안조사']],
+    ['생활지도·인성', '생활인권부', ['생활지도', '인성', '선도', '어울림', '교우관계', '성교육', '흡연', '위기학생', '자살예방', '생활규정', '생활인권']],
+    ['안전교육', '생활인권부', ['안전교육', '안전점검', '재난', '소방', '대피훈련', '교통안전', '7대안전', '안전한']],
+    ['상담', '진로상담부', ['상담', '진로', 'wee', '정서행동', '심리']],
+    ['교육과정', '교무기획부', ['교육과정', '진도표', '교과진도', '시수', '시간표', '학사일정', '학교교육계획', '교육계획', '운영계획']],
+    ['학적·생활기록부', '교무기획부', ['학적', '생활기록', '생기부', '학생부', '나이스', 'neis', '출결', '출석부', '행발', '행동특성']],
+    ['평가', '교무기획부', ['수행평가', '평가계획', '평가결과', '지필', '통지표', '성취기준', '성적', '평가']],
+    ['입학·졸업', '교무기획부', ['입학', '졸업', '전입', '전출', '반편성', '신입생']],
+    ['학교행사', '교무기획부', ['현장체험', '체험학습', '수학여행', '수련회', '소풍', '학예회', '축제', '운동회', '행사', '기념식']],
+    ['가정통신·공문', '교무기획부', ['가정통신문', '통신문', '안내장', '공문', '동의서', '설문', '회신서', '학부모']],
+    ['연수·수업연구', '교육연구부', ['연수', '수업공개', '수업나눔', '공개수업', '컨설팅', '장학', '전문적학습공동체', '전학공', '교원능력개발', '연구학교', '연구대회', '교육연구']],
+    ['정보·보안', '정보부', ['정보보안', '개인정보', '정보공시', '보안점검', '정보화', '소프트웨어', 'sw교육', '디지털', '에듀테크', '태블릿', '크롬북', '기자재', '홈페이지', '정보부']],
+    ['과학·영재', '과학부', ['과학의날', '발명', '영재', '탐구대회', '과학관', '과학부']],
+    ['체육·보건', '체육부', ['체육', '스포츠', '체력', 'paps', '팝스', '보건', '건강검진', '급식', '영양', '체육부']],
+    ['방과후·돌봄', '방과후부', ['방과후', '돌봄', '늘봄', '특기적성', '방과후학교']],
+    ['예산·물품', '행정실', ['예산', '품의', '구입', '정산', '물품', '견적', '지출', '회계', '결산']],
+    ['학급운영', '학년부', ['학급', '명렬', '자리배치', '청소당번', '1인1역', '알림장', '학급경영', '생일']],
+    ['수업자료', '학년부', ['수업', '학습지', '활동지', '지도안', '교수학습', '단원', '차시', '국어', '수학', '사회', '영어', '도덕', '음악', '미술', '실과', '창체', '창의적체험', '받아쓰기', '독서', '프로젝트', '놀이']]
+  ];
+  // 폴더 이름에 부서가 보이면 그걸 먼저 쓴다
+  const DEPT_RE = /((?:교무|기획|교무기획|교육과정|연구|교육연구|혁신|생활|인권|생활인권|생활지도|안전|인성|정보|정보과학|과학|체육|체육건강|보건|방과후|돌봄|늘봄|진로|상담|진로상담|교육복지|복지|학년)[가-힣]{0,4}부)|행정실|교무실/;
+  const GRADE_RE = /([1-6])\s*학년/;
+  const DEPTS = ['교무기획부', '교육연구부', '생활인권부', '진로상담부', '정보부', '과학부', '체육부', '방과후부', '학년부', '행정실'];
+
+  function guess(path, name) {
+    const p = String(path).normalize('NFC').toLowerCase().replace(/\s+/g, '');
+    const n = String(name).normalize('NFC').toLowerCase().replace(/\s+/g, '');
+    let best = null, bestScore = 0;
+    TASKS.forEach(([task, dept, words], i) => {
+      let sc = 0;
+      for (const w of words) { if (n.includes(w)) sc += 3; else if (p.includes(w)) sc += 1 }
+      sc -= i * 0.001; // 같은 점수면 앞쪽(더 구체적인) 업무
+      if (sc > bestScore) { bestScore = sc; best = { task, dept } }
+    });
+    let dept = best ? best.dept : '기타';
+    const task = best ? best.task : '기타';
+    const folders = String(path).normalize('NFC').split('/').slice(0, -1);
+    for (let i = folders.length - 1; i >= 0; i--) {
+      const m = folders[i].replace(/\s+/g, '').match(DEPT_RE);
+      if (m) { dept = m[0]; break }
+    }
+    if (dept === '학년부') { const g = (String(name) + '/' + String(path)).match(GRADE_RE); if (g) dept = g[1] + '학년' }
+    return { dept, task };
+  }
+
+  // ---------- 3. 날짜 ----------
+  /* 파일 이름에 날짜가 있으면 그걸, 없으면 수정한 날짜를 쓴다 */
+  function dateOf(name, mtime) {
+    const s = String(name).normalize('NFC');
+    const now = new Date(), maxY = now.getFullYear() + 1;
+    const ok = (y, m, d) => y >= 2000 && y <= maxY && m >= 1 && m <= 12 && (!d || (d >= 1 && d <= 31));
+    let m = s.match(/(20\d{2})\s*[.\-_\/년]\s*(\d{1,2})\s*(?:[.\-_\/월]\s*(\d{1,2}))?/);
+    if (m && ok(+m[1], +m[2], m[3] && +m[3])) return { d: new Date(+m[1], +m[2] - 1, +(m[3] || 1)), from: 'name' };
+    m = s.match(/(?<!\d)(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)/);
+    if (m && ok(+m[1], +m[2], +m[3])) return { d: new Date(+m[1], +m[2] - 1, +m[3]), from: 'name' };
+    m = s.match(/(?<!\d)(\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)/);
+    if (m && ok(2000 + +m[1], +m[2], +m[3])) return { d: new Date(2000 + +m[1], +m[2] - 1, +m[3]), from: 'name' };
+    // '2025학년도'만 있으면 그 학년도 3월로
+    // '2025학년도' 또는 '2024 현장체험학습'처럼 연도만 있으면 그 학년도 3월로
+    m = s.match(/(20\d{2})\s*학년도/) || s.match(/(?<!\d)(20\d{2})(?!\d)/);
+    if (m && ok(+m[1], 3)) return { d: new Date(+m[1], 2, 1), from: 'name' };
+    return { d: new Date(mtime), from: 'mtime' };
+  }
+
+  /* 학년도는 3월에 시작해 다음 해 2월에 끝난다 */
+  function period(d, unit) {
+    const y = d.getFullYear(), m = d.getMonth() + 1, sy = m >= 3 ? y : y - 1;
+    if (unit === 'term') return `${sy}학년도 ${m >= 3 && m <= 8 ? 1 : 2}학기`;
+    if (unit === 'month') return `${y}-${String(m).padStart(2, '0')}`;
+    return `${sy}학년도`;
+  }
+
+  // ---------- 4. 폴더 경로 ----------
+  const clean = s => (String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').trim() || '기타');
+
+  /* order: ['dept','task','date'] 순서대로 폴더를 만든다 */
+  function folderOf(f, unit, order) {
+    const v = { dept: f.dept, task: f.task, date: period(f.date, unit) };
+    return (order || ['dept', 'task', 'date']).map(k => clean(v[k])).join('/');
+  }
+
+  /* 같은 폴더에 같은 이름이 생기면 "이름 (2).hwp"처럼 바꾼다 */
+  function uniquePaths(items) {
+    const used = new Set();
+    return items.map(([dir, name]) => {
+      let n = clean(name), p = dir + '/' + n, i = 2;
+      const dot = n.lastIndexOf('.'), base = dot > 0 ? n.slice(0, dot) : n, ext = dot > 0 ? n.slice(dot) : '';
+      while (used.has(p.toLowerCase())) p = `${dir}/${base} (${i++})${ext}`;
+      used.add(p.toLowerCase());
+      return p;
+    });
+  }
+
+  const api = { stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.ORG = api;
+})(typeof window !== 'undefined' ? window : globalThis);
