@@ -77,7 +77,7 @@ function Offer([string]$label, [string]$path, [string]$kind = 'folder') {
   Say "  [$label]" 'White'
   Say "  위치: $path"
   Say ("  크기: {0} MB" -f (SizeMB $path))
-  if (Ask '  이것을 지울까요?') { [void]$Plan.Add([pscustomobject]@{ Label = $label; Path = $path; Kind = $kind }) }
+  if ($AutoYes -or (Ask '  이것을 지울까요?')) { [void]$Plan.Add([pscustomobject]@{ Label = $label; Path = $path; Kind = $kind }) }
 }
 # 인증서 폴더를 USB에 복사하고 파일 수·크기가 같은지 확인
 function CopyVerify([string]$src, [string]$dest) {
@@ -101,6 +101,10 @@ Say ' 먼저 지울 대상을 하나씩 보여 드리고 물어봅니다. 아직
 Say ' 백업(4단계)을 끝냈는지 꼭 확인하세요.' 'Yellow'
 Say ''
 if (-not (Ask '백업을 끝냈고, 계속할까요?')) { Say '그만둡니다.'; Read-Host 'Enter를 누르면 닫혀요'; exit }
+Say ''
+Say ' 찾은 것을 하나씩 묻지 않고 모두 지울 목록에 넣을 수 있어요.'
+Say ' (인증서와 빈 공간 덮어쓰기는 따로 물어보고, 지우기 전에 목록을 한 번 더 보여 드려요)'
+$AutoYes = Ask '모두 넣을까요? N이면 하나씩 물어봐요.'
 
 # ---------- 1. 인증서 ----------
 if ($Opt.Cert) {
@@ -273,13 +277,13 @@ if ($Opt.Cred) {
   if (-not $creds) { Say '  저장된 비밀번호가 없어요.' }
   else {
     $creds | ForEach-Object { Say "    $_" 'DarkGray' }
-    if (-not (Ask '  위 저장된 비밀번호를 모두 지울까요?')) { $creds = @() }
+    if (-not $AutoYes -and -not (Ask '  위 저장된 비밀번호를 모두 지울까요?')) { $creds = @() }
   }
 }
 
 # ---------- 6. 휴지통 / 7. 빈 공간 ----------
 $doRecycle = $false; $doWipe = $false
-if ($Opt.Recycle) { Say ''; Say '--- 6. 휴지통 ---' 'Cyan'; $doRecycle = Ask '  휴지통을 비울까요?' }
+if ($Opt.Recycle) { Say ''; Say '--- 6. 휴지통 ---' 'Cyan'; $doRecycle = $AutoYes -or (Ask '  휴지통을 비울까요?') }
 if ($Opt.Wipe) {
   Say ''; Say '--- 7. 빈 공간 덮어쓰기 ---' 'Cyan'
   $wd = $Opt.WipeDrive
