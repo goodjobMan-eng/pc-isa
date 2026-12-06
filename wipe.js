@@ -8,7 +8,7 @@
 
   const ITEMS = {
     cert: { name: '인증서 (GPKI·EPKI·NPKI 등)', desc: 'C:\\GPKI처럼 드라이브 맨 위에 있는 인증서 폴더와 사용자 폴더의 NPKI를 찾아, USB에 복사하고 확인한 뒤 PC에서 지워요. 다른 선생님 인증서가 같이 있을 수 있으니 목록을 보고 고르세요.', on: true },
-    browser: { name: '브라우저 기록·로그인 (크롬·엣지·웨일)', desc: '저장된 비밀번호, 로그인, 방문 기록, 즐겨찾기가 모두 지워져요. 즐겨찾기는 먼저 내보내세요. 브라우저를 모두 닫아야 해요.', on: true },
+    browser: { name: '브라우저 기록·로그인 (크롬·엣지·웨일·파이어폭스·Aside 등)', desc: '알려진 브라우저와, 크롬 방식으로 만든 다른 브라우저(Aside 등)를 찾아 지워요. 저장된 비밀번호, 로그인, 방문 기록, 즐겨찾기가 모두 지워져요. 즐겨찾기는 먼저 내보내세요. 브라우저를 모두 닫아야 해요.', on: true },
     google: { name: '구글 계정 (드라이브 앱·크롬 로그인)', desc: 'PC용 구글 드라이브 앱의 계정 연결·캐시를 지우고, 크롬의 구글 로그인을 지워요. 드라이브 앱에서 먼저 "계정 연결 해제"를 하세요. 클라우드에 있는 파일은 지우지 않아요.', on: true },
     kakao: { name: '카카오톡 PC 로그인·대화 기록', desc: '카카오톡 PC 버전의 로그인 정보와 대화 기록을 지워요.', on: true },
     msgFiles: { name: '메신저·카카오톡 받은 파일 폴더 (내 문서)', desc: '내 문서에서 교육청 메신저 폴더와 카카오톡 받은 파일 폴더를 찾아 하나씩 보여 줘요. 업무 자료와 학생 개인정보가 섞여 있으니 4단계에서 백업했는지 확인하고 지우세요.', on: true },
@@ -147,12 +147,31 @@ if ($Opt.Browser) {
   $browsers = @(
     @{ L = '크롬'; P = (Join-Path $Local 'Google\Chrome\User Data'); N = @('chrome') },
     @{ L = '엣지'; P = (Join-Path $Local 'Microsoft\Edge\User Data'); N = @('msedge') },
-    @{ L = '웨일'; P = (Join-Path $Local 'Naver\Naver Whale\User Data'); N = @('whale') }
+    @{ L = '웨일'; P = (Join-Path $Local 'Naver\Naver Whale\User Data'); N = @('whale') },
+    @{ L = '파이어폭스'; P = (Join-Path $Roam 'Mozilla\Firefox'); N = @('firefox') },
+    @{ L = '파이어폭스 캐시'; P = (Join-Path $Local 'Mozilla\Firefox'); N = @('firefox') }
   )
+  $seenB = @{}
   foreach ($b in $browsers) {
+    $seenB[$b.P] = 1
     if (-not (Test-Path -LiteralPath $b.P)) { continue }
     if (-not (WaitClosed $b.L $b.N)) { continue }
     Offer "$($b.L) 기록·로그인·비밀번호" $b.P
+  }
+  # 그 밖의 크롬 방식 브라우저(Aside 등): 'User Data\Local State'가 있는 폴더를 두 단계까지 찾는다
+  Say ''; Say '  다른 브라우저(Aside 등)를 찾는 중...'
+  foreach ($base in @($Local, $Roam)) {
+    Get-ChildItem -LiteralPath $base -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+      if ($_.Name -eq 'Packages') { return }
+      $cands = @($_.FullName) + @(Get-ChildItem -LiteralPath $_.FullName -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+      foreach ($c in $cands) {
+        $ud = Join-Path $c 'User Data'
+        if ($seenB[$ud] -or -not (Test-Path -LiteralPath (Join-Path $ud 'Local State'))) { continue }
+        $seenB[$ud] = 1
+        $name = Split-Path $c -Leaf
+        if (WaitClosed $name @($name, ($name -replace '\s', ''))) { Offer "다른 브라우저: $name 기록·로그인·비밀번호" $ud }
+      }
+    }
   }
 }
 
@@ -303,7 +322,7 @@ Say ''
 Say ("끝났어요. 성공 {0}개, 실패 {1}개" -f $ok, $fail) 'Cyan'
 if ($fail) { Say '못 지운 것은 사용 중이거나 권한이 없는 경우예요. 프로그램을 닫거나 정보 담당 선생님께 문의하세요.' 'Yellow' }
 Say '이 스크립트 파일도 지우고, 다운로드 폴더와 휴지통을 확인하세요.'
-if ($Opt.Apps) { Say 'AI 서비스(ChatGPT, Claude, Gemini, 뤼튼 등)는 웹 설정에서 "모든 기기에서 로그아웃"을 하고, 학생 정보를 넣은 대화는 지우세요.' 'Yellow' }
+if ($Opt.Apps) { Say 'AI 서비스(ChatGPT, Claude, Gemini, 뤼튼, Aside 등)는 웹 설정에서 "모든 기기에서 로그아웃"을 하고, 학생 정보를 넣은 대화는 지우세요.' 'Yellow' }
 if ($Opt.Google) { Say '마지막으로 휴대폰에서 구글 계정 > 보안 > 내 기기(myaccount.google.com/device-activity)에 들어가 이 PC를 로그아웃하세요.' 'Yellow' }
 Read-Host 'Enter를 누르면 닫혀요'
 `);
