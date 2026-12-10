@@ -130,7 +130,7 @@ const BUCKETS={take:{name:'가져갈 것',c:'var(--take)',desc:'수업자료·�
 const CATS={hwp:['hwp','hwpx','hwt','show','cell'],text:['txt','md','rtf'],office:['doc','docx','xls','xlsx','xlsm','csv','ppt','pptx'],pdf:['pdf'],img:['jpg','jpeg','png','gif','heic','bmp','webp'],video:['mp4','mov','avi','wmv','mkv'],audio:['mp3','wav','m4a'],zip:['zip','7z','egg','alz','rar'],cert:['der','key','pfx','p12']};
 const CATNAME={hwp:'한글',office:'오피스',pdf:'PDF',text:'텍스트',img:'사진',video:'동영상',audio:'소리',zip:'압축',cert:'인증서',etc:'기타'};
 const RISK=['명렬','명단','상담','성적','생활기록','학생부','출석','연락처','전화번호','주소','가정환경','기초조사','개인정보','주민','동의서','건강','관찰','누가기록','학부모','진단','심리','행발','교우','학적','장학','돌봄','방과후 신청','수행평가','평가결과','통지표','생기부'];
-const OWN=/^(PC정리_|PC백업_|인증서백업_|가져갈것$|학교에남길것$)/;
+const OWN=/^(PC정리_|PC백업_|AI용_|인증서백업_|가져갈것$|학교에남길것$)/;
 const SKIP=/^(appdata|node_modules|\.git|\$recycle\.bin|system volume information|windows|program files.*)$/i;
 const STEPS=['1. 찾기','2. 정리','3. 분류','4. 백업','5. 지우기'];
 const UNITS={year:'학년도',term:'학년도·학기',month:'연·월'};
@@ -276,6 +276,65 @@ function viewFind(){
   <p class="note">한글 최근 문서 목록, 브라우저 즐겨찾기(내보내기)도 따로 챙기세요. 빠르게 찾으려면 Everything 프로그램에서 *.hwp, *.hwpx, *.xlsx 로 검색하면 좋습니다.</p></div>`;
 }
 
+// ---------- AI에 맡길 폴더 ----------
+// 개인정보가 없다고 확인된 파일만 골라 복사한다. 확인 못 한 파일은 모두 뺀다.
+// 이유를 겹치지 않게 하나만 붙인다(앞쪽 이유가 우선)
+const AI_EXTRA=['학생','사진','얼굴','성명','이름표','번호표','가족','보호자','휴대폰','비상연락'];
+let aiOpen=false,aiMsg='';
+function aiWhy(f){
+  if(f.bucket==='del')return 'del';
+  if(!live(f))return 'old';
+  if(f.risk.length||AI_EXTRA.some(w=>f.name.includes(w)))return 'name';
+  if(f.path.split('/').slice(0,-1).some(x=>MSG_RE.test(x)))return 'msg';
+  if(!window.PII||!PII.canScan(f.ext))return 'noscan';
+  if(!f.pii||f.pii.fail||f.pii.skipped)return 'noscan';
+  if(f.pii.total>0)return 'content';
+  return '';
+}
+const AI_WHY={del:'파기할 것',content:'내용에 연락처·이메일 등',name:'이름에 개인정보 관련 낱말',msg:'메신저·카카오톡 받은 파일',noscan:'사진·암호·검사 못한 파일',old:'옛 버전'};
+const aiTop=()=>'AI용_'+day(Date.now()).replace(/\./g,'');
+function aiPrompt(){return `이 폴더(${aiTop()})의 파일을 부서 › 업무 › 학년도(3월~다음 해 2월) 폴더로 정리해 주세요.
+
+꼭 지켜 주세요.
+1. 이 폴더 밖의 파일과 폴더는 읽지도 바꾸지도 마세요.
+2. 파일을 삭제하거나 덮어쓰지 마세요. 이름이 겹치면 끝에 " (2)"를 붙이세요.
+3. 옮기기 전에 [지금 위치 | 옮길 위치 | 이유] 표를 먼저 보여 주고, 제가 "진행"이라고 답한 뒤에만 옮기세요.
+4. 파일을 읽다가 학생 이름·연락처·성적·상담 내용 같은 개인정보가 보이면 그 파일은 더 읽지 말고 옮기지도 말고, 파일 이름만 따로 알려 주세요.
+5. 최종·수정·복사본처럼 같은 문서의 다른 버전은 지우지 말고 '옛버전' 폴더로 옮길 후보로 표에 표시하세요.
+6. 부서 이름 예: 교무기획부, 교육연구부, 생활인권부, 진로상담부, 정보부, 과학부, 체육부, 방과후부, 1~6학년, 행정실. 모르면 '기타'.
+7. 다 끝나면 [원래 위치 | 새 위치] 목록을 이 폴더에 '정리결과.csv'로 저장해 주세요.`}
+function viewAI(){
+  const why={};let ok=[];
+  for(const f of files){const w=aiWhy(f);if(w)why[w]=(why[w]||0)+1;else ok.push(f)}
+  return `<p class="note">개인정보가 없다고 확인된 파일만 새 폴더(<b>${esc(aiTop())}</b>)에 복사해요. 그 폴더만 Claude·Codex 같은 AI에게 지정하세요. 원본은 그대로 두고, 확인하지 못한 파일은 넣지 않아요. 아이프라이버시 같은 학교 검출 프로그램을 먼저 돌리면 더 안전해요.</p>
+  <ul class="sum"><li>✅ 넣을 파일 <b>${ok.length}</b>개</li>${Object.entries(AI_WHY).filter(([k])=>why[k]).map(([k,t])=>`<li>⛔ 뺄 파일 <b>${why[k]}</b>개 — ${t}</li>`).join('')}</ul>
+  ${scan.on?'<div class="warn">파일 내용 검사가 끝나야 만들 수 있어요.</div>':''}
+  <div class="row">${canPick()?`<button class="b p" id="toAI"${ok.length&&!scan.on?'':' disabled'}>바탕화면에 AI용 폴더 만들기</button>`:''}<button class="b" id="aiZip"${ok.length&&!scan.on?'':' disabled'}>ZIP으로 받기</button></div>
+  <div class="note" id="aiprog"></div>${aiMsg}
+  <p class="note" style="margin-top:10px"><b>AI에게 붙여 넣을 지시문</b> (폴더 안 'AI에게_줄_지시문.txt'에도 들어가요) <button class="b" id="copyPrompt" style="min-height:32px;padding:3px 10px">복사</button></p>
+  <pre class="code" style="white-space:pre-wrap">${esc(aiPrompt())}</pre>
+  <p class="note">AI 서비스 설정에서 '내 데이터로 모델 학습'을 끄고, 학교·교육청의 생성형 AI 사용 지침을 확인하세요. 다 쓴 뒤에는 AI 앱에서 로그아웃하세요(지우기 단계의 흔적 지우기에 들어 있어요).</p>`;
+}
+const aiList=()=>files.filter(f=>!aiWhy(f)).map(f=>[f,f.path]);
+const aiProg=(n,t)=>{const el=$('#aiprog');if(el)el.textContent=`복사 중 ${n} / ${t}`};
+async function makeAI(){
+  let root;try{root=await window.showDirectoryPicker({id:'desk',mode:'readwrite',startIn:'desktop'})}catch(e){return}
+  const top=await root.getDirectoryHandle(aiTop(),{create:true}),list=aiList();
+  const r=await writeAll(top,list,aiProg);
+  try{const w=await (await top.getFileHandle('AI에게_줄_지시문.txt',{create:true})).createWritable();await w.write('﻿'+aiPrompt().replace(/\n/g,'\r\n'));await w.close()}catch(e){}
+  aiOpen=true;
+  aiMsg=(r.ok?`<div class="ok">${r.ok}개를 '${esc(root.name+'/'+aiTop())}'에 복사했어요. 이 폴더만 AI에게 지정하세요.</div>`:'')+(r.fail.length?`<div class="warn">${r.fail.length}개는 복사하지 못했어요.</div>`:'');
+  render();
+}
+async function aiZip(){
+  if(!window.JSZip){aiMsg='<div class="warn">ZIP 도구를 불러오지 못했어요.</div>';render();return}
+  const zip=new JSZip(),top=aiTop();
+  for(const [f,rel] of aiList())zip.file(top+'/'+rel,f.file);
+  zip.file(top+'/AI에게_줄_지시문.txt','﻿'+aiPrompt().replace(/\n/g,'\r\n'));
+  const blob=await zip.generateAsync({type:'blob',streamFiles:true},m=>{const el=$('#aiprog');if(el)el.textContent=`압축 중 ${Math.round(m.percent)}%`});
+  save(blob,top+'.zip');aiOpen=true;aiMsg='<div class="ok">ZIP을 받았어요. 바탕화면에 풀고 그 폴더만 AI에게 지정하세요.</div>';render();
+}
+
 // ---------- 간단히: 넣기 → 자동 정리 → 백업 → 지우기 ----------
 async function easyPick(kind){
   if(!canPick()){$('#dirInput').click();return}
@@ -343,7 +402,8 @@ function viewEasy(){
     <div id="prog" hidden><div class="bar"><i id="pbar"></i></div><div class="note" id="ptxt"></div></div>
     ${bk?(bk.fail.length?`<div class="warn">${bk.fail.length}개를 복사하지 못했어요. 다시 누르면 이미 복사된 것은 건너뛰어요.<div class="path">${bk.fail.slice(0,20).map(esc).join('<br>')}</div></div>`
       :`<div class="ok">${bk.total.toLocaleString()}개를 ${esc(bk.where)}에 ${bk.zip?'담았어요. 받은 ZIP을 USB로 옮기세요.':'백업하고 내용까지 확인했어요.'}${bk.skipped?` (이미 있던 ${bk.skipped}개는 건너뜀)`:''}${bk.renamed?` (이름이 겹친 ${bk.renamed}개는 "(2)"를 붙여 저장)`:''} 몇 개를 직접 열어 보세요.</div>`):''}
-    ${easy.msg}`)}
+    ${easy.msg}
+    ${ready?`<details class="glist"${aiOpen?' open':''} id="aiBox"><summary>AI로 더 꼼꼼히 정리하고 싶다면 (선택)</summary>${viewAI()}</details>`:''}`)}
   ${card(4,'지우기',!backed?'off':'',
    !backed?'<p class="note">3번 백업이 끝나야 할 수 있어요.</p>'
    :`<p><b>가장 확실한 방법은 PC 초기화(포맷)예요.</b> 정보 담당 선생님께 해도 되는지 물어보세요. 어렵다면 아래 두 개를 누르세요.</p>
@@ -460,6 +520,7 @@ function viewOrg(){
    <div id="prog" hidden><div class="bar"><i id="pbar"></i></div><div class="note" id="ptxt"></div></div>
    <div id="result"></div>
   </div>
+  <div class="desk"><h3>AI에 맡길 폴더 만들기 (선택)</h3>${viewAI()}</div>
   <div class="row" style="margin-top:12px"><button class="b p" data-go="2">3. 분류로 →</button></div>`;
 }
 
@@ -532,8 +593,8 @@ function plan(list){
   return list.map((f,i)=>[f,paths[i]]);
 }
 // [파일, 상대 경로] 목록을 dest 폴더 아래에 복사하고 크기로 확인
-async function writeAll(dest,list){
-  progress(0,list.length);let ok=0,fail=[],renamed=0,skipped=0;
+async function writeAll(dest,list,onp=progress){
+  onp(0,list.length);let ok=0,fail=[],renamed=0,skipped=0;
   for(const [i,[f,rel]] of list.entries()){
     try{
       const parts=rel.split('/'),name=parts.pop();let d=dest;
@@ -546,14 +607,14 @@ async function writeAll(dest,list){
         if(await sameFile(ex,f.file)){same=true;break}
         nm=`${base} (${k++})${ext}`;
       }
-      if(same){ok++;skipped++;progress(i+1,list.length);continue}
+      if(same){ok++;skipped++;onp(i+1,list.length);continue}
       if(nm!==name)renamed++;
       const fh=await d.getFileHandle(nm,{create:true}),w=await fh.createWritable();
       await w.write(f.file);await w.close();
       const back=await fh.getFile();
       if(await sameFile(back,f.file))ok++;else fail.push(f.path);
     }catch(e){fail.push(f.path)}
-    progress(i+1,list.length);
+    onp(i+1,list.length);
   }
   return {ok,fail,renamed,skipped};
 }
@@ -729,6 +790,9 @@ document.addEventListener('click',e=>{
   else if(t.id==='easyDel'){const n=files.filter(f=>f.bucket==='del'&&f.dir&&!dskip.has(f.id)).length;if(n&&confirm(`개인정보 파일 ${n}개를 PC에서 영구 삭제합니다. 휴지통에도 남지 않아요. 지울까요?`))deleteDel()}
   else if(t.id==='easyFix'){mode='full';step=1;tidy.sub=1;store.set('mode',mode);render()}
   else if(t.id==='easyMore'){mode='full';step=4;store.set('mode',mode);render()}
+  else if(t.id==='toAI')makeAI();
+  else if(t.id==='aiZip')aiZip();
+  else if(t.id==='copyPrompt'){navigator.clipboard&&navigator.clipboard.writeText(aiPrompt()).then(()=>{t.textContent='복사했어요'},()=>{t.textContent='복사 실패'})}
   else if(t.id==='toDesk')copyToDesktop();
   else if(t.id==='delFiles'){if($('#delOk').value.trim()==='삭제')deleteDel()}
   else if(t.id==='getWipe')getWipe();
@@ -752,6 +816,7 @@ document.addEventListener('change',e=>{
   else if(t.id==='unit'||t.id==='order'||t.name==='layout'){opt[t.name==='layout'?'layout':t.id]=t.value;store.set('opt',opt);render()}
   else if(t.dataset.ck){checks[t.dataset.ck]=t.checked;store.set('checks',checks);t.closest('li').classList.toggle('done',t.checked)}
 });
+document.addEventListener('toggle',e=>{if(e.target.id==='aiBox')aiOpen=e.target.open},true);
 let qt;document.addEventListener('input',e=>{const id=e.target.id;if(id==='delOk'){const b=$('#delFiles');if(b)b.disabled=e.target.value.trim()!=='삭제';return}if(id==='q'||id==='oq'){clearTimeout(qt);qt=setTimeout(()=>{if(id==='q')filt.q=e.target.value;else tidy.q=e.target.value;render();const q=$('#'+id);q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)}});
 render();
 }
