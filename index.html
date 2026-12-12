@@ -164,6 +164,7 @@ const fmt=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(0)+' KB':b<1073741824?(b/1
 const day=t=>{const d=new Date(t);return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`};
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('pcisa_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('pcisa_'+k,JSON.stringify(v))}catch(e){}}};
 let saved=store.get('buckets',{}),checks=store.get('checks',{});
+let deptMap=store.get('deptMap',{}),deptOpen=false;
 let mode=store.get('mode','easy'),easy={dirs:[],backup:null,msg:''};
 // 정리 단계: vers = 비슷한 파일 묶음에서 고른 결과(1 남김, 0 옛 버전), meta = 직접 고친 부서·업무
 let vers=store.get('vers',{}),meta=store.get('meta',{}),opt=Object.assign({unit:'year',layout:'org',order:'dept,task,date'},store.get('opt',{}));
@@ -180,10 +181,10 @@ function addFile(file,path,dir,root){
   if(/^(desktop\.ini|thumbs\.db|~\$)/i.test(name))return;
   const risk=riskOf(name),id=path;
   if(files.some(f=>f.id===id))return;
-  const g=window.ORG?ORG.guess(path,name):{dept:'기타',task:'기타'},m=meta[id]||{};
+  const g=window.ORG?ORG.guess(path,name,'',deptMap):{dept:'기타',task:'기타'},m=meta[id]||{};
   const dt=window.ORG?ORG.dateOf(name,file.lastModified):{d:new Date(file.lastModified),from:'mtime'};
   files.push({id,name,path,ext,size:file.size,mtime:file.lastModified,file,cat:catOf(ext),risk,pii:null,
-    dir,root,dept:m.dept||g.dept,task:m.task||g.task,date:dt.d,dateFrom:dt.from,
+    dir,root,deptFrom:g.deptFrom,dept:m.dept||g.dept,task:m.task||g.task,date:dt.d,dateFrom:dt.from,
     bucket:saved[id]||(risk.length?'del':guessBucket(m.task||g.task))});
   groups=null;
 }
@@ -223,9 +224,12 @@ async function contentScan(){
       else{
         f.pii=PII.findPII(r.text);f.pii.note=r.note;f.textLen=r.text.replace(/\s/g,'').length;f.sample=r.text.replace(/\s+/g,'').slice(0,2000);
         // 꺼낸 글자로 부서·업무를 다시 짐작한다(직접 고친 파일은 그대로)
-        if(window.ORG&&!meta[f.id]){const g=ORG.guess(f.path,f.name,r.text);
-          if(g.task!==f.task||g.dept!==f.dept){f.dept=g.dept;f.task=g.task;if(!saved[f.id]&&f.bucket!=='del')f.bucket=guessBucket(g.task)}
-          f.metaFrom=g.from}
+        if(window.ORG){const g=ORG.guess(f.path,f.name,r.text,deptMap);
+          // 공문이면 시행일을 날짜로(이름 속 날짜가 있으면 그게 먼저)
+          if(g.gongmun){f.gongmun=g.gongmun;if(g.gongmun.date&&f.dateFrom!=='name'){f.date=g.gongmun.date;f.dateFrom='gongmun'}}
+          if(!meta[f.id]){
+            if(g.task!==f.task||g.dept!==f.dept){f.dept=g.dept;f.task=g.task;if(!saved[f.id]&&f.bucket!=='del')f.bucket=guessBucket(g.task)}
+            f.metaFrom=g.from;f.deptFrom=g.deptFrom}}
       }
     }catch(e){f.pii={level:0,total:0,hits:{},fail:true,note:'읽지 못함'}}
     if(f.pii.level>=2&&!saved[f.id])f.bucket='del';
@@ -336,7 +340,8 @@ function aiPrompt(){return `이 폴더(${aiTop()})의 파일을 부서 › 업�
 3. 옮기기 전에 [지금 위치 | 옮길 위치 | 이유] 표를 먼저 보여 주고, 제가 "진행"이라고 답한 뒤에만 옮기세요.
 4. 파일을 읽다가 학생 이름·연락처·성적·상담 내용 같은 개인정보가 보이면 그 파일은 더 읽지 말고 옮기지도 말고, 파일 이름만 따로 알려 주세요.
 5. 최종·수정·복사본처럼 같은 문서의 다른 버전은 지우지 말고 '옛버전' 폴더로 옮길 후보로 표에 표시하세요.
-6. 부서 이름 예: 교무기획부, 교육연구부, 생활인권부, 진로상담부, 정보부, 과학부, 체육부, 방과후부, 1~6학년, 행정실. 모르면 '기타'.
+6. 부서 이름은 우리 학교 이름을 쓰세요: ${schoolDepts().join(', ')}. 모르면 '기타'.
+   공문은 끝의 '시행 ○○과-번호 (날짜)' 줄의 과 이름과 날짜, 그리고 제목을 참고하세요.
 7. 다 끝나면 [원래 위치 | 새 위치] 목록을 이 폴더에 '정리결과.csv'로 저장해 주세요.`}
 function viewAI(){
   const why={};let ok=[];
@@ -433,7 +438,7 @@ function viewEasy(){
      ${old.length?`<li>🗂 이름이 겹치는 옛 버전 <b>${old.length}</b>개 → '옛버전' 폴더에 따로</li>`:''}
      <li>🔒 개인정보가 보이는 파일 <b>${pii.length}</b>개 → 백업하지 않고 4번에서 지움</li></ul>
     ${convNote()}
-    <button class="b" id="easyFix">자세히 보고 고치기</button>`)}
+    <div class="row"><button class="b" id="easyFix">자세히 보고 고치기</button><button class="b" id="easyDept">우리 학교 부서 이름 맞추기${Object.keys(deptMap).length?' ✓':''}</button></div>`)}
   ${card(3,'USB에 백업',!ready?'off':backed?'dn':'',
    !ready?'<p class="note">2번이 끝나면 할 수 있어요.</p>'
    :`<p class="note">USB나 외장하드를 꽂고 버튼을 누른 뒤, USB를 골라 <b>폴더 선택</b> → <b>변경 내용 저장</b>을 누르세요. <b>${esc(easyTop())}</b> 폴더가 만들어지고, 이미 있는 파일은 덮어쓰지 않아요.</p>
@@ -520,7 +525,8 @@ function viewOrg(){
   const allDepts=[...new Set([...ORG.DEPTS,...depts])],allTasks=[...new Set([...ORG.TASKS.map(t=>t[0]),...L.map(f=>f.task),'기타'])];
   const v=orgList(),shown=v.slice(0,500),opt2=(o,cur)=>Object.entries(o).map(([k,n])=>`<option value="${esc(k)}"${k===cur?' selected':''}>${esc(n)}</option>`).join('');
   const filtered=tidy.dept!=='all'||tidy.task!=='all'||tidy.q;
-  return `<p class="note">파일 이름·폴더 이름과 파일 내용을 보고 부서·업무를 짐작하고(내용은 이 PC 안에서만 읽어요), 날짜는 파일 이름 속 날짜(없으면 수정한 날짜)로 학년도(3월~다음 해 2월)를 정했어요. 틀린 건 표에서 바로 고치세요. 4단계 백업 때 이 순서대로 폴더가 만들어집니다.</p>
+  return `<p class="note">파일 이름·폴더 이름과 파일 내용을 보고 부서·업무를 짐작하고(내용은 이 PC 안에서만 읽어요), 날짜는 파일 이름 속 날짜 → 공문 시행일 → 수정한 날짜 순으로 학년도(3월~다음 해 2월)를 정했어요. 공문은 제목과 '시행 ○○과-번호 (날짜)' 줄의 처리과 이름으로 업무를 짐작해요. 틀린 건 표에서 바로 고치세요.</p>
+  ${viewDeptMap()}
   <div class="row">
    <label class="note">폴더 순서 <select id="order">${opt2(ORDERS,opt.order)}</select></label>
    <label class="note">날짜 단위 <select id="unit">${opt2(UNITS,opt.unit)}</select></label>
@@ -545,8 +551,8 @@ function viewOrg(){
   ${shown.map(f=>`<tr><td><input type="checkbox" data-osel="${esc(f.id)}"${osel.has(f.id)?' checked':''}></td>
    <td><div>${esc(f.name)}</div><div class="org-to">→ ${esc(destDir(f))}/</div><div class="path">${esc(f.path)}</div></td>
    <td><input type="text" list="deptList" data-md="${esc(f.id)}" value="${esc(f.dept)}" aria-label="부서"></td>
-   <td><input type="text" list="taskList" data-mt="${esc(f.id)}" value="${esc(f.task)}" aria-label="업무">${meta[f.id]?'<div class="note">직접 고침</div>':f.metaFrom==='content'?'<div class="note">내용으로 짐작</div>':''}</td>
-   <td class="num">${esc(per(f))}<div class="note">${f.dateFrom==='name'?'이름 속 날짜':'수정한 날짜'}</div></td></tr>`).join('')||`<tr><td colspan="5" class="empty">조건에 맞는 파일이 없어요.</td></tr>`}
+   <td><input type="text" list="taskList" data-mt="${esc(f.id)}" value="${esc(f.task)}" aria-label="업무">${meta[f.id]?'<div class="note">직접 고침</div>':f.metaFrom==='content'?'<div class="note">내용으로 짐작</div>':f.metaFrom==='gongmun'?`<div class="note">공문${f.gongmun&&f.gongmun.proc?' ('+esc(f.gongmun.proc)+')':''}으로 짐작</div>`:''}</td>
+   <td class="num">${esc(per(f))}<div class="note">${f.dateFrom==='name'?'이름 속 날짜':f.dateFrom==='gongmun'?'공문 시행일':'수정한 날짜'}</div></td></tr>`).join('')||`<tr><td colspan="5" class="empty">조건에 맞는 파일이 없어요.</td></tr>`}
   </tbody></table></div>
   <div class="desk">
    <h3>바탕화면에 정리 폴더 만들기</h3>
@@ -562,6 +568,24 @@ function viewOrg(){
   </div>
   <div class="desk"><h3>AI에 맡길 폴더 만들기 (선택)</h3>${viewAI()}</div>
   <div class="row" style="margin-top:12px"><button class="b p" data-go="2">3. 분류로 →</button></div>`;
+}
+
+// ---------- 우리 학교 부서 이름 ----------
+// 학교 부서 이름은 교육청이 아니라 학교마다 업무분장으로 정하므로, 업무 → 우리 학교 부서를 한 번 맞춰 둔다
+const schoolDepts=()=>[...new Set(ORG.TASKS.map(t=>deptMap[t[0]]||t[1]))].filter(d=>d!=='학년부').concat('1~6학년');
+function viewDeptMap(){
+  const changed=Object.keys(deptMap).length;
+  return `<details class="glist"${deptOpen?' open':''} id="dmBox"><summary>우리 학교 부서 이름 맞추기${changed?` (${changed}개 바꿈)`:' — 학교마다 이름이 다르면 한 번만 맞춰 두세요'}</summary>
+   <p class="note">업무마다 우리 학교에서 맡는 부서를 고르거나 적으세요. 폴더 이름에 이미 부서가 있는 파일과 표에서 직접 고친 파일은 그대로 둬요. '학년부'로 두면 파일에 보이는 학년(예: 6학년)으로 나눠요.</p>
+   <div class="scroll" style="max-height:45vh"><table><thead><tr><th>업무</th><th>우리 학교 부서</th></tr></thead><tbody>
+   ${ORG.TASKS.map(([t,d])=>`<tr><td>${esc(t)}</td><td style="width:14em"><input type="text" list="dmList" data-dm="${esc(t)}" value="${esc(deptMap[t]||d)}" aria-label="${esc(t)} 부서"></td></tr>`).join('')}
+   </tbody></table></div>
+   <datalist id="dmList">${ORG.DEPT_NAMES.map(d=>`<option value="${esc(d)}">`).join('')}</datalist>
+   <div class="row" style="margin-top:8px"><button class="b" id="dmReset"${changed?'':' disabled'}>기본값으로</button></div></details>`;
+}
+function applyDeptMap(){
+  for(const f of files)if(!meta[f.id]&&f.deptFrom==='task')f.dept=ORG.resolveDept(f.path,f.name,f.task,deptMap).dept;
+  store.set('deptMap',deptMap);render();
 }
 
 // ---------- 3. 분류 ----------
@@ -831,6 +855,8 @@ document.addEventListener('click',e=>{
   else if(t.id==='easyDel'){const n=files.filter(f=>f.bucket==='del'&&f.dir&&!dskip.has(f.id)).length;if(n&&confirm(`개인정보 파일 ${n}개를 PC에서 영구 삭제합니다. 휴지통에도 남지 않아요. 지울까요?`))deleteDel()}
   else if(t.id==='easyFix'){mode='full';step=1;tidy.sub=1;store.set('mode',mode);render()}
   else if(t.id==='easyMore'){mode='full';step=4;store.set('mode',mode);render()}
+  else if(t.id==='dmReset'){deptMap={};deptOpen=true;applyDeptMap()}
+  else if(t.id==='easyDept'){mode='full';step=1;tidy.sub=1;deptOpen=true;store.set('mode',mode);render();setTimeout(()=>{const b=$('#dmBox');b&&b.scrollIntoView({behavior:'smooth'})},50)}
   else if(t.id==='toAI')makeAI();
   else if(t.id==='aiZip')aiZip();
   else if(t.id==='copyPrompt'){navigator.clipboard&&navigator.clipboard.writeText(aiPrompt()).then(()=>{t.textContent='복사했어요'},()=>{t.textContent='복사 실패'})}
@@ -851,13 +877,14 @@ document.addEventListener('change',e=>{
   else if(t.dataset.pick!==undefined){const g=getGroups()[tidy.gi],pk=pickOf(g);t.checked?pk.add(t.dataset.pick):pk.delete(t.dataset.pick);render()}
   else if(t.dataset.osel!==undefined){t.checked?osel.add(t.dataset.osel):osel.delete(t.dataset.osel);render()}
   else if(t.id==='oall'){orgList().slice(0,500).forEach(f=>t.checked?osel.add(f.id):osel.delete(f.id));render()}
+  else if(t.dataset.dm!==undefined){const k=t.dataset.dm,v=t.value.trim();if(!v||v===ORG.TASK_DEPT[k])delete deptMap[k];else deptMap[k]=v;deptOpen=true;applyDeptMap()}
   else if(t.dataset.md!==undefined&&t.value.trim())setMeta([t.dataset.md],{dept:t.value.trim()});
   else if(t.dataset.mt!==undefined&&t.value.trim())setMeta([t.dataset.mt],{task:t.value.trim()});
   else if(t.id==='odept'||t.id==='otask'){tidy[t.id.slice(1)]=t.value;render()}
   else if(t.id==='unit'||t.id==='order'||t.name==='layout'){opt[t.name==='layout'?'layout':t.id]=t.value;store.set('opt',opt);render()}
   else if(t.dataset.ck){checks[t.dataset.ck]=t.checked;store.set('checks',checks);t.closest('li').classList.toggle('done',t.checked)}
 });
-document.addEventListener('toggle',e=>{if(e.target.id==='aiBox')aiOpen=e.target.open},true);
+document.addEventListener('toggle',e=>{if(e.target.id==='aiBox')aiOpen=e.target.open;if(e.target.id==='dmBox')deptOpen=e.target.open},true);
 let qt;document.addEventListener('input',e=>{const id=e.target.id;if(id==='delOk'){const b=$('#delFiles');if(b)b.disabled=e.target.value.trim()!=='삭제';return}if(id==='q'||id==='oq'){clearTimeout(qt);qt=setTimeout(()=>{if(id==='q')filt.q=e.target.value;else tidy.q=e.target.value;render();const q=$('#'+id);q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)}});
 render();
 }

@@ -122,6 +122,8 @@
     ['평가', '교무기획부', ['수행평가', '평가계획', '평가결과', '지필', '통지표', '성취기준', '성적', '평가']],
     ['입학·졸업', '교무기획부', ['입학', '졸업', '전입', '전출', '반편성', '신입생']],
     ['학교행사', '교무기획부', ['현장체험', '체험학습', '수학여행', '수련회', '소풍', '학예회', '축제', '운동회', '행사', '기념식']],
+    ['인사·복무', '교무기획부', ['복무', '출장', '연가', '성과급', '근무상황', '호봉', '전보', '인사자문', '교원인사']],
+    ['특수교육', '특수교육부', ['특수교육', '특수학급', '통합교육', '개별화교육', 'iep', '장애이해']],
     ['가정통신·공문', '교무기획부', ['가정통신문', '통신문', '안내장', '공문', '동의서', '설문', '회신서', '학부모']],
     ['연수·수업연구', '교육연구부', ['연수', '수업공개', '수업나눔', '공개수업', '컨설팅', '장학', '전문적학습공동체', '전학공', '교원능력개발', '연구학교', '연구대회', '교육연구']],
     ['정보·보안', '정보부', ['정보보안', '개인정보', '정보공시', '보안점검', '정보화', '소프트웨어', 'sw교육', '디지털', '에듀테크', '태블릿', '크롬북', '기자재', '홈페이지', '정보부']],
@@ -135,34 +137,94 @@
   // 폴더 이름에 부서가 보이면 그걸 먼저 쓴다
   const DEPT_RE = /((?:교무|기획|교무기획|교육과정|연구|교육연구|혁신|생활|인권|생활인권|생활지도|안전|인성|정보|정보과학|과학|체육|체육건강|보건|방과후|돌봄|늘봄|진로|상담|진로상담|교육복지|복지|학년)[가-힣]{0,4}부)|행정실|교무실/;
   const GRADE_RE = /([1-6])\s*학년/;
-  const DEPTS = ['교무기획부', '교육연구부', '생활인권부', '진로상담부', '정보부', '과학부', '체육부', '방과후부', '학년부', '행정실'];
+  const DEPTS = ['교무기획부', '교육연구부', '생활인권부', '진로상담부', '정보부', '과학부', '체육부', '방과후부', '특수교육부', '학년부', '행정실'];
+  // 학교마다 부르는 이름이 달라서 고를 수 있게 보여 줄 이름들
+  const DEPT_NAMES = ['교무부', '교무기획부', '교육과정부', '교무학사부', '연구부', '교육연구부', '혁신연구부', '교육혁신부',
+    '생활인권부', '생활교육부', '학생생활부', '인성인권부', '생활안전부', '학생안전부', '정보부', '정보과학부', '디지털교육부', '미래교육부',
+    '과학부', '과학정보부', '체육부', '체육건강부', '방과후부', '늘봄지원실', '돌봄교실', '진로상담부', '진로진학부', '교육복지부',
+    '특수교육부', '학년부', '1학년', '2학년', '3학년', '4학년', '5학년', '6학년', '행정실'];
+  const TASK_DEPT = Object.fromEntries(TASKS.map(t => [t[0], t[1]]));
+
+  // ---------- 공문 읽기 ----------
+  // 공문 끝의 "시행 처리과명-일련번호 (시행일)" 줄. 교육청마다 과 이름은 달라도 핵심 낱말은 같다
+  const PROC_MAP = [
+    [/학교폭력|학폭/, '학교폭력'],
+    [/생활교육|학생생활|생활지도|인성|인권|민주시민|학생자치/, '생활지도·인성'],
+    [/안전/, '안전교육'],
+    [/진로|상담|wee|위센터|심리|정서/i, '상담'],
+    [/특수/, '특수교육'],
+    [/늘봄|돌봄|방과후/, '방과후·돌봄'],
+    [/체육|보건|건강|급식|영양/, '체육·보건'],
+    [/과학|영재|수학|융합/, '과학·영재'],
+    [/디지털|정보|미래교육|에듀테크|ai교육/i, '정보·보안'],
+    [/인사|교원|복무/, '인사·복무'],
+    [/연수|교육연구|장학|교수학습|수업/, '연수·수업연구'],
+    [/평가|학업성취|기초학력/, '평가'],
+    [/학적|학사/, '학적·생활기록부'],
+    [/교육과정|초등교육|중등교육|유초등|유아|학교교육|교육정책|교육혁신|학교혁신|교육지원/, '교육과정'],
+    [/재정|예산|회계|시설|행정|총무|급여|계약|재무/, '예산·물품']
+  ];
+  /* 공문이면 { proc: 처리과 이름, task: 처리과로 짐작한 업무, date: 시행일, issuer: 교육청 이름 }, 아니면 null */
+  function parseGongmun(text) {
+    if (!text) return null;
+    const s = String(text).slice(0, 60000).normalize('NFC');
+    const m = s.match(/시\s*행\s*([가-힣A-Za-z0-9·()]{2,30}?)\s*[-–]\s*\d{1,7}\s*\(\s*(\d{4})\s*[.\-]\s*(\d{1,2})\s*[.\-]\s*(\d{1,2})\s*\.?\s*\)/);
+    const looks = /수\s*신/.test(s) && /제\s*목/.test(s) && /(교육감|교육장|학교장|교장)/.test(s);
+    if (!m && !looks) return null;
+    const r = { proc: '', task: '', date: null, issuer: '', title: '' };
+    const tt = s.match(/제\s*목\s*[:：]?\s*([^\n\r]{2,80})/);
+    if (tt) r.title = tt[1].replace(/\s*시\s*행[\s\S]*$/, '').trim();
+    if (m) {
+      r.proc = m[1];
+      const y = +m[2], mo = +m[3], d = +m[4];
+      if (y >= 2000 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) r.date = new Date(y, mo - 1, d);
+      // 학교가 만든 공문은 처리과가 학교 이름이라 업무를 알 수 없다(과학고등학교 같은 이름에 속지 않게)
+      if (!/학교$/.test(r.proc)) { const hit = PROC_MAP.find(([re]) => re.test(r.proc)); if (hit) r.task = hit[1] }
+    }
+    const is = s.match(/([가-힣]{2,12}(?:교육지원청|교육청))/);
+    if (is) r.issuer = is[1];
+    return r;
+  }
+
+  /* 부서 정하기: 폴더 이름에 부서가 있으면 그것, 없으면 업무에 맞춘 우리 학교 부서(deptMap) → 기본 부서 */
+  function resolveDept(path, name, task, deptMap) {
+    const folders = String(path).normalize('NFC').split('/').slice(0, -1);
+    for (let i = folders.length - 1; i >= 0; i--) {
+      const m = folders[i].replace(/\s+/g, '').match(DEPT_RE);
+      if (m) return { dept: m[0], from: 'folder' };
+    }
+    let dept = (deptMap && deptMap[task]) || TASK_DEPT[task] || '기타';
+    if (dept === '학년부') { const g = (String(name) + '/' + String(path)).match(GRADE_RE); if (g) dept = g[1] + '학년' }
+    return { dept, from: 'task' };
+  }
 
   /* text: 파일 내용(있으면). 이름에서 낱말이 보이면 3점, 폴더 이름 1점,
-     내용은 한 번 나올 때마다 0.4점(낱말마다 최대 2점). 내용만으로 정하려면 1.2점(세 번쯤) 이상이어야 한다 */
-  function guess(path, name, text) {
+     내용은 한 번 나올 때마다 0.4점(낱말마다 최대 2점). 내용만으로 정하려면 1.2점(세 번쯤) 이상이어야 한다.
+     공문이면 처리과로 짐작한 업무에 3점(처리과를 모르면 '가정통신·공문'에 1.5점).
+     deptMap: { 업무: 우리 학교 부서 이름 } */
+  function guess(path, name, text, deptMap) {
     const p = String(path).normalize('NFC').toLowerCase().replace(/\s+/g, '');
     const n = String(name).normalize('NFC').toLowerCase().replace(/\s+/g, '');
     const t = text ? String(text).slice(0, 30000).normalize('NFC').toLowerCase().replace(/\s+/g, '') : '';
+    const gm = parseGongmun(text);
+    const ti = gm && gm.title ? gm.title.normalize('NFC').toLowerCase().replace(/\s+/g, '') : '';
+    const bonus = {};
+    if (gm) { if (gm.task) bonus[gm.task] = 3; else bonus['가정통신·공문'] = 1.5 }
     let best = null, bestScore = 0;
     TASKS.forEach(([task, dept, words], i) => {
       let base = 0, tx = 0;
       for (const w of words) {
-        if (n.includes(w)) base += 3; else if (p.includes(w)) base += 1;
+        if (n.includes(w) || (ti && ti.includes(w))) base += 3; else if (p.includes(w)) base += 1;
         if (t) tx += Math.min(t.split(w).length - 1, 5) * 0.4;
       }
-      if (!base && tx < 1.2) return;
-      const sc = base + tx - i * 0.001; // 같은 점수면 앞쪽(더 구체적인) 업무
-      if (sc > bestScore) { bestScore = sc; best = { task, dept, from: base ? 'name' : 'content' } }
+      const bn = bonus[task] || 0;
+      if (!base && !bn && tx < 1.2) return;
+      const sc = base + bn + tx - i * 0.001; // 같은 점수면 앞쪽(더 구체적인) 업무
+      if (sc > bestScore) { bestScore = sc; best = { task, from: base ? (words.some(w => n.includes(w)) ? 'name' : ti && words.some(w => ti.includes(w)) ? 'gongmun' : 'name') : bn ? 'gongmun' : 'content' } }
     });
-    let dept = best ? best.dept : '기타';
     const task = best ? best.task : '기타';
-    const folders = String(path).normalize('NFC').split('/').slice(0, -1);
-    for (let i = folders.length - 1; i >= 0; i--) {
-      const m = folders[i].replace(/\s+/g, '').match(DEPT_RE);
-      if (m) { dept = m[0]; break }
-    }
-    if (dept === '학년부') { const g = (String(name) + '/' + String(path)).match(GRADE_RE); if (g) dept = g[1] + '학년' }
-    return { dept, task, from: best ? best.from : '' };
+    const d = resolveDept(path, name, task, deptMap);
+    return { dept: d.dept, deptFrom: d.from, task, from: best ? best.from : '', gongmun: gm };
   }
 
   // ---------- 3. 날짜 ----------
@@ -213,7 +275,7 @@
     });
   }
 
-  const api = { stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
+  const api = { parseGongmun, resolveDept, DEPT_NAMES, TASK_DEPT, stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORG = api;
 })(typeof window !== 'undefined' ? window : globalThis);
