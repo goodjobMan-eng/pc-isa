@@ -69,10 +69,23 @@
     const merged = new Map();
     for (const k of keys) { const r = find(k); if (!merged.has(r)) merged.set(r, []); merged.get(r).push(...byKey.get(k)) }
     const out = [];
-    for (const [key, fs] of merged) {
-      if (fs.length < 2) continue;
-      fs.sort((a, b) => b.mtime - a.mtime);
-      out.push({ key, label: fs[0].name.replace(/\.[^.]+$/, ''), files: fs });
+    for (const [key, all] of merged) {
+      if (all.length < 2) continue;
+      // 내용을 읽은 파일끼리 내용이 많이 다르면(자료1·자료2처럼) 같은 문서의 버전이 아니므로 나눈다.
+      // 내용을 못 읽은 파일은 이름만 보고 묶는다
+      const up = all.map((_, i) => i), top = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i };
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+        const a = all[i].sample, b = all[j].sample;
+        if (!a || !b || dice(a, b) >= 0.4) up[top(i)] = top(j);
+      }
+      const parts = new Map();
+      all.forEach((f, i) => { const r = top(i); if (!parts.has(r)) parts.set(r, []); parts.get(r).push(f) });
+      let n = 0;
+      for (const fs of parts.values()) {
+        if (fs.length < 2) continue;
+        fs.sort((a, b) => b.mtime - a.mtime);
+        out.push({ key: key + '#' + (n++), label: fs[0].name.replace(/\.[^.]+$/, ''), files: fs });
+      }
     }
     // 파일이 많은 묶음, 최근 묶음 먼저
     return out.sort((a, b) => b.files.length - a.files.length || b.files[0].mtime - a.files[0].mtime);

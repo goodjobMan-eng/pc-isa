@@ -221,7 +221,7 @@ async function contentScan(){
       if(r.skipped)f.pii={level:0,total:0,hits:{},skipped:true,note:r.note};
       else if(r.text===undefined)f.pii={level:0,total:0,hits:{},locked:r.locked,fail:true,note:r.note};
       else{
-        f.pii=PII.findPII(r.text);f.pii.note=r.note;
+        f.pii=PII.findPII(r.text);f.pii.note=r.note;f.textLen=r.text.replace(/\s/g,'').length;f.sample=r.text.replace(/\s+/g,'').slice(0,2000);
         // 꺼낸 글자로 부서·업무를 다시 짐작한다(직접 고친 파일은 그대로)
         if(window.ORG&&!meta[f.id]){const g=ORG.guess(f.path,f.name,r.text);
           if(g.task!==f.task||g.dept!==f.dept){f.dept=g.dept;f.task=g.task;if(!saved[f.id]&&f.bucket!=='del')f.bucket=guessBucket(g.task)}
@@ -233,7 +233,7 @@ async function contentScan(){
     if(Date.now()-last>400){last=Date.now();boxes();bar()}
     await new Promise(r=>setTimeout(r,0));
   }
-  scan.on=false;render();
+  scan.on=false;groups=null;render();
 }
 function bar(){
   const el=$('#scanbar');
@@ -280,6 +280,20 @@ function viewFind(){
   ${foundSummary()}
   <p class="note" style="margin-top:14px">사진·동영상 속 얼굴과 글자, 압축 파일 안쪽, 옛 엑셀(.xls) 숫자 칸은 검사하지 못해요. 직접 확인하세요.</p>
   <p class="note">한글 최근 문서 목록, 브라우저 즐겨찾기(내보내기)도 따로 챙기세요. 빠르게 찾으려면 Everything 프로그램에서 *.hwp, *.hwpx, *.xlsx 로 검색하면 좋습니다.</p></div>`;
+}
+
+// ---------- 분류 못 한 파일: 내용을 못 읽은 것은 hwpx로 바꾸면 내용으로 분류할 수 있다 ----------
+const unread=f=>!f.pii||f.pii.fail||f.pii.skipped||(f.textLen||0)<20||/통째로/.test(f.pii.note||'');
+function convNote(){
+  if(scan.on)return '';
+  const L=files.filter(f=>live(f)&&f.bucket!=='del'&&f.task==='기타'&&['hwp','hwpx','doc','docx','pdf','xls','xlsx','ppt','pptx','txt'].includes(f.ext));
+  if(!L.length)return '';
+  const bad=L.filter(unread),hwp=bad.filter(f=>f.ext==='hwp'),other=bad.filter(f=>f.ext!=='hwp'),read=L.length-bad.length;
+  return `<div class="warn" style="border-left-color:#b26a00">이름으로도 내용으로도 업무를 정하지 못한 문서가 <b>${L.length}</b>개 있어요('기타'로 들어가요).
+   ${hwp.length?`<br>그중 <b>한글(.hwp) ${hwp.length}개</b>는 내용을 읽지 못했어요(옛 한글 형식·배포용·암호 문서 등). 한글에서 열어 <b>다른 이름으로 저장 › 파일 형식 HWPX</b>로 저장한 뒤 폴더를 다시 넣으면 내용으로 분류돼요. 원래 hwp는 '옛버전'으로 자동으로 빠져요.`:''}
+   ${other.length?`<br>다른 형식 ${other.length}개도 내용을 읽지 못했어요(스캔 PDF·암호 등). 직접 부서·업무를 정해 주세요.`:''}
+   ${read?`<br>나머지 ${read}개는 내용을 읽었지만 업무 낱말이 없었어요. 표에서 직접 정해 주세요.`:''}
+   ${hwp.length?`<details><summary class="note">hwpx로 바꿀 파일 ${hwp.length}개 보기</summary><div class="path">${hwp.slice(0,200).map(f=>esc(f.path)+(f.pii&&f.pii.note?' — '+esc(f.pii.note):'')).join('<br>')}${hwp.length>200?'<br>…':''}</div></details>`:''}</div>`;
 }
 
 // ---------- AI에 맡길 폴더 ----------
@@ -379,7 +393,8 @@ async function easyZip(){
   store.set('backedUp',Date.now());render();
 }
 function viewEasy(){
-  const n=files.length,scanning=scan.on,ready=n>0&&!scanning;
+  // 내용 검사가 다 끝나야(또는 멈춘 뒤) 자동 정리: 내용으로 버전 묶음을 가르고 업무를 짐작하기 때문
+  const n=files.length,scanning=scan.on||(!scan.stop&&!!window.PII&&files.some(f=>f.pii===null&&PII.canScan(f.ext))),ready=n>0&&!scanning;
   if(ready&&window.ORG)easyAuto();
   const pii=files.filter(f=>f.bucket==='del'),old=files.filter(f=>!live(f)&&f.bucket!=='del'),take=files.filter(f=>f.bucket!=='del');
   const bk=easy.backup,backed=!!(bk&&!bk.fail.length);
@@ -400,6 +415,7 @@ function viewEasy(){
      <li>📦 백업할 파일 <b>${take.length-old.length}</b>개 → 부서·업무·학년도 폴더로 정리${topD?` <span class="note">(${topD} …)</span>`:''}</li>
      ${old.length?`<li>🗂 이름이 겹치는 옛 버전 <b>${old.length}</b>개 → '옛버전' 폴더에 따로</li>`:''}
      <li>🔒 개인정보가 보이는 파일 <b>${pii.length}</b>개 → 백업하지 않고 4번에서 지움</li></ul>
+    ${convNote()}
     <button class="b" id="easyFix">자세히 보고 고치기</button>`)}
   ${card(3,'USB에 백업',!ready?'off':backed?'dn':'',
    !ready?'<p class="note">2번이 끝나면 할 수 있어요.</p>'
@@ -495,6 +511,7 @@ function viewOrg(){
   <div class="tree">${depts.map(d=>`<div class="dept${tidy.dept===d&&tidy.task==='all'?' cur-f':''}"><button data-of="${esc(d)}|all">${esc(d)} <small>${cnt(tree[d])}개</small></button>
    ${Object.entries(tree[d]).sort((a,b)=>cnt(b[1])-cnt(a[1])).map(([t,ps])=>`<div class="task${tidy.dept===d&&tidy.task===t?' cur-f':''}"><button data-of="${esc(d)}|${esc(t)}">${esc(t)} · ${cnt(ps)}</button><div class="ps">${Object.entries(ps).sort().map(([p,n])=>`<span>${esc(p)} ${n}</span>`).join('')}</div></div>`).join('')}</div>`).join('')}</div>
   ${nDel?`<p class="note">'파기할 것' ${nDel}개는 백업하지 않으니 여기서 뺐어요.</p>`:''}
+  ${convNote()}
   <div class="row">
    <input type="search" id="oq" placeholder="파일 이름·경로 검색" value="${esc(tidy.q)}">
    <select id="odept">${opt2({all:'모든 부서',...Object.fromEntries(depts.map(d=>[d,d]))},tidy.dept)}</select>
