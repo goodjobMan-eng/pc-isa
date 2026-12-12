@@ -283,15 +283,29 @@ function viewFind(){
 }
 
 // ---------- 분류 못 한 파일: 내용을 못 읽은 것은 hwpx로 바꾸면 내용으로 분류할 수 있다 ----------
+const DOCX=['hwp','hwpx','doc','docx','pdf','xls','xlsx','ppt','pptx','txt'];
+// 이름으로도 내용으로도 업무를 못 정했고, 내용을 읽지 못한 문서 → 백업할 때 '내용못읽은파일' 폴더에 원래 경로대로 모은다
+const UNREAD_DIR='내용못읽은파일';
+const unreadDoc=f=>f.task==='기타'&&DOCX.includes(f.ext)&&unread(f)&&!!f.pii;
+function destDir(f){
+  if(unreadDoc(f)){const d=f.path.split('/').slice(0,-1).map(x=>ORG.clean(x)).join('/');return UNREAD_DIR+(d?'/'+d:'')}
+  return ORG.folderOf(f,opt.unit,opt.order.split(','));
+}
+const UNREAD_TXT='이 폴더의 문서는 이름으로도 내용으로도 업무를 정하지 못했고, 내용을 읽지 못한 파일입니다(옛 한글 형식, 배포용, 암호 문서 등).\r\n한글에서 열어 [다른 이름으로 저장 > 파일 형식 HWPX]로 저장하거나, 한컴의 HWPX 변환기로 이 폴더를 한꺼번에 바꾼 뒤\r\nPC 이사 도우미에 이 폴더를 다시 넣으면 내용으로 분류됩니다.\r\n';
+async function writeUnreadNote(top,list){
+  if(!list.some(([f])=>unreadDoc(f)))return;
+  try{const d=await top.getDirectoryHandle(UNREAD_DIR,{create:true});const w=await (await d.getFileHandle('읽어보세요.txt',{create:true})).createWritable();await w.write('\ufeff'+UNREAD_TXT);await w.close()}catch(e){}
+}
 const unread=f=>!f.pii||f.pii.fail||f.pii.skipped||(f.textLen||0)<20||/통째로/.test(f.pii.note||'');
 function convNote(){
   if(scan.on)return '';
-  const L=files.filter(f=>live(f)&&f.bucket!=='del'&&f.task==='기타'&&['hwp','hwpx','doc','docx','pdf','xls','xlsx','ppt','pptx','txt'].includes(f.ext));
+  const L=files.filter(f=>live(f)&&f.bucket!=='del'&&f.task==='기타'&&DOCX.includes(f.ext));
   if(!L.length)return '';
   const bad=L.filter(unread),hwp=bad.filter(f=>f.ext==='hwp'),other=bad.filter(f=>f.ext!=='hwp'),read=L.length-bad.length;
   return `<div class="warn" style="border-left-color:#b26a00">이름으로도 내용으로도 업무를 정하지 못한 문서가 <b>${L.length}</b>개 있어요('기타'로 들어가요).
    ${hwp.length?`<br>그중 <b>한글(.hwp) ${hwp.length}개</b>는 내용을 읽지 못했어요(옛 한글 형식·배포용·암호 문서 등). 한글에서 열어 <b>다른 이름으로 저장 › 파일 형식 HWPX</b>로 저장한 뒤 폴더를 다시 넣으면 내용으로 분류돼요. 원래 hwp는 '옛버전'으로 자동으로 빠져요.`:''}
    ${other.length?`<br>다른 형식 ${other.length}개도 내용을 읽지 못했어요(스캔 PDF·암호 등). 직접 부서·업무를 정해 주세요.`:''}
+   ${bad.length?`<br>내용을 못 읽은 ${bad.length}개는 백업할 때 <b>'${UNREAD_DIR}'</b> 폴더에 따로 모아요. 나중에 그 폴더만 한꺼번에 hwpx로 바꾸면 돼요.`:''}
    ${read?`<br>나머지 ${read}개는 내용을 읽었지만 업무 낱말이 없었어요. 표에서 직접 정해 주세요.`:''}
    ${hwp.length?`<details><summary class="note">hwpx로 바꿀 파일 ${hwp.length}개 보기</summary><div class="path">${hwp.slice(0,200).map(f=>esc(f.path)+(f.pii&&f.pii.note?' — '+esc(f.pii.note):'')).join('<br>')}${hwp.length>200?'<br>…':''}</div></details>`:''}</div>`;
 }
@@ -368,7 +382,7 @@ function easyAuto(){for(const g of getGroups())if(!gDone(g))decide(g,pickOf(g))}
 // 개인정보 의심 파일만 빼고 모두: 부서/업무/날짜, 옛 버전은 옛버전/부서/업무/날짜
 function easyPlan(){
   const L=files.filter(f=>f.bucket!=='del');
-  const ps=ORG.uniquePaths(L.map(f=>[(live(f)?'':'옛버전/')+ORG.folderOf(f,opt.unit,opt.order.split(',')),f.name]));
+  const ps=ORG.uniquePaths(L.map(f=>[(live(f)?'':'옛버전/')+destDir(f),f.name]));
   return L.map((f,i)=>[f,ps[i]]);
 }
 const easyTop=()=>'PC백업_'+day(Date.now()).replace(/\./g,'');
@@ -377,6 +391,7 @@ async function easyCopy(){
   const top=await dest.getDirectoryHandle(easyTop(),{create:true}),list=easyPlan();
   const r=await writeAll(top,list);
   try{const w=await (await top.getFileHandle('정리목록.csv',{create:true})).createWritable();await w.write(deskCsv(list));await w.close()}catch(e){}
+  await writeUnreadNote(top,list);
   easy.backup={...r,total:list.length,where:dest.name+'/'+easyTop()};
   if(!r.fail.length)store.set('backedUp',Date.now());
   render();
@@ -386,6 +401,7 @@ async function easyZip(){
   const zip=new JSZip(),list=easyPlan(),top=easyTop();
   for(const [f,rel] of list)zip.file(top+'/'+rel,f.file);
   zip.file(top+'/정리목록.csv',deskCsv(list));
+  if(list.some(([f])=>unreadDoc(f)))zip.file(top+'/'+UNREAD_DIR+'/읽어보세요.txt','\ufeff'+UNREAD_TXT);
   progress(0,100);
   const blob=await zip.generateAsync({type:'blob',streamFiles:true},m=>progress(Math.round(m.percent),100,'압축'));
   save(blob,top+'.zip');
@@ -526,7 +542,7 @@ function viewOrg(){
   <datalist id="taskList">${allTasks.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>
   <div class="scroll"><table><thead><tr><th><input type="checkbox" id="oall" aria-label="보이는 파일 모두 선택"></th><th>파일 → 백업될 폴더</th><th style="width:9em">부서</th><th style="width:10em">업무</th><th>날짜</th></tr></thead><tbody>
   ${shown.map(f=>`<tr><td><input type="checkbox" data-osel="${esc(f.id)}"${osel.has(f.id)?' checked':''}></td>
-   <td><div>${esc(f.name)}</div><div class="org-to">→ ${esc(ORG.folderOf(f,opt.unit,opt.order.split(',')))}/</div><div class="path">${esc(f.path)}</div></td>
+   <td><div>${esc(f.name)}</div><div class="org-to">→ ${esc(destDir(f))}/</div><div class="path">${esc(f.path)}</div></td>
    <td><input type="text" list="deptList" data-md="${esc(f.id)}" value="${esc(f.dept)}" aria-label="부서"></td>
    <td><input type="text" list="taskList" data-mt="${esc(f.id)}" value="${esc(f.task)}" aria-label="업무">${meta[f.id]?'<div class="note">직접 고침</div>':f.metaFrom==='content'?'<div class="note">내용으로 짐작</div>':''}</td>
    <td class="num">${esc(per(f))}<div class="note">${f.dateFrom==='name'?'이름 속 날짜':'수정한 날짜'}</div></td></tr>`).join('')||`<tr><td colspan="5" class="empty">조건에 맞는 파일이 없어요.</td></tr>`}
@@ -612,7 +628,7 @@ const backupList=()=>files.filter(f=>live(f)&&(f.bucket==='take'||f.bucket==='ke
 function plan(list){
   const top=f=>f.bucket==='take'?'가져갈것':'학교에남길것';
   if(opt.layout!=='org'||!window.ORG)return list.map(f=>[f,top(f)+'/'+f.path]);
-  const paths=ORG.uniquePaths(list.map(f=>[top(f)+'/'+ORG.folderOf(f,opt.unit,opt.order.split(',')),f.name]));
+  const paths=ORG.uniquePaths(list.map(f=>[top(f)+'/'+destDir(f),f.name]));
   return list.map((f,i)=>[f,paths[i]]);
 }
 // [파일, 상대 경로] 목록을 dest 폴더 아래에 복사하고 크기로 확인
@@ -659,7 +675,7 @@ async function copyToFolder(){
 const deskName=()=>'PC정리_'+day(Date.now()).replace(/\./g,'');
 function deskPlan(){
   const L=files.filter(f=>live(f)&&f.bucket!=='del');
-  const ps=ORG.uniquePaths(L.map(f=>[ORG.folderOf(f,opt.unit,opt.order.split(',')),f.name]));
+  const ps=ORG.uniquePaths(L.map(f=>[destDir(f),f.name]));
   return L.map((f,i)=>[f,ps[i]]);
 }
 const csvBlob=rows=>new Blob(['\ufeff'+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n')],{type:'text/csv'});
@@ -669,6 +685,7 @@ async function copyToDesktop(){
   const name=deskName(),top=await root.getDirectoryHandle(name,{create:true}),list=deskPlan();
   const {ok,fail}=await writeAll(top,list);
   try{const w=await (await top.getFileHandle('정리목록.csv',{create:true})).createWritable();await w.write(deskCsv(list));await w.close()}catch(e){}
+  await writeUnreadNote(top,list);
   report(ok,fail,`'${root.name}/${name}' 폴더`,false);
 }
 async function deskZip(){
