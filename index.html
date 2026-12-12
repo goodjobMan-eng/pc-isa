@@ -286,12 +286,13 @@ function viewFind(){
 const DOCX=['hwp','hwpx','doc','docx','pdf','xls','xlsx','ppt','pptx','txt'];
 // 이름으로도 내용으로도 업무를 못 정했고, 내용을 읽지 못한 문서 → 백업할 때 '내용못읽은파일' 폴더에 원래 경로대로 모은다
 const UNREAD_DIR='내용못읽은파일';
+const HWPX_URL='https://www.hancom.com/support/downloadCenter/download';
 const unreadDoc=f=>f.task==='기타'&&DOCX.includes(f.ext)&&unread(f)&&!!f.pii;
 function destDir(f){
   if(unreadDoc(f)){const d=f.path.split('/').slice(0,-1).map(x=>ORG.clean(x)).join('/');return UNREAD_DIR+(d?'/'+d:'')}
   return ORG.folderOf(f,opt.unit,opt.order.split(','));
 }
-const UNREAD_TXT='이 폴더의 문서는 이름으로도 내용으로도 업무를 정하지 못했고, 내용을 읽지 못한 파일입니다(옛 한글 형식, 배포용, 암호 문서 등).\r\n한글에서 열어 [다른 이름으로 저장 > 파일 형식 HWPX]로 저장하거나, 한컴의 HWPX 변환기로 이 폴더를 한꺼번에 바꾼 뒤\r\nPC 이사 도우미에 이 폴더를 다시 넣으면 내용으로 분류됩니다.\r\n';
+const UNREAD_TXT='이 폴더의 문서는 이름으로도 내용으로도 업무를 정하지 못했고, 내용을 읽지 못한 파일입니다(옛 한글 형식, 배포용, 암호 문서 등).\r\n한글에서 열어 [다른 이름으로 저장 > 파일 형식 HWPX]로 저장하거나, 한컴의 HWPX 변환기로 이 폴더를 한꺼번에 바꾼 뒤\r\nPC 이사 도우미에 이 폴더를 다시 넣으면 내용으로 분류됩니다.\r\n\r\nHWPX 변환기 받는 곳: 한컴 다운로드센터 > 추가기능\r\n'+HWPX_URL+'\r\n(학교 PC에 설치해도 되는지 정보 담당 선생님께 먼저 확인하세요. 배포용·암호 문서는 바뀌지 않을 수 있어요.)\r\n';
 async function writeUnreadNote(top,list){
   if(!list.some(([f])=>unreadDoc(f)))return;
   try{const d=await top.getDirectoryHandle(UNREAD_DIR,{create:true});const w=await (await d.getFileHandle('읽어보세요.txt',{create:true})).createWritable();await w.write('\ufeff'+UNREAD_TXT);await w.close()}catch(e){}
@@ -305,7 +306,7 @@ function convNote(){
   return `<div class="warn" style="border-left-color:#b26a00">이름으로도 내용으로도 업무를 정하지 못한 문서가 <b>${L.length}</b>개 있어요('기타'로 들어가요).
    ${hwp.length?`<br>그중 <b>한글(.hwp) ${hwp.length}개</b>는 내용을 읽지 못했어요(옛 한글 형식·배포용·암호 문서 등). 한글에서 열어 <b>다른 이름으로 저장 › 파일 형식 HWPX</b>로 저장한 뒤 폴더를 다시 넣으면 내용으로 분류돼요. 원래 hwp는 '옛버전'으로 자동으로 빠져요.`:''}
    ${other.length?`<br>다른 형식 ${other.length}개도 내용을 읽지 못했어요(스캔 PDF·암호 등). 직접 부서·업무를 정해 주세요.`:''}
-   ${bad.length?`<br>내용을 못 읽은 ${bad.length}개는 백업할 때 <b>'${UNREAD_DIR}'</b> 폴더에 따로 모아요. 나중에 그 폴더만 한꺼번에 hwpx로 바꾸면 돼요.`:''}
+   ${bad.length?`<br>내용을 못 읽은 ${bad.length}개는 백업할 때 <b>'${UNREAD_DIR}'</b> 폴더에 따로 모아요. 나중에 그 폴더만 <a href="${HWPX_URL}" target="_blank" rel="noopener">한컴 HWPX 변환기</a>(한컴 다운로드센터 › 추가기능)로 한꺼번에 바꾸면 돼요.`:''}
    ${read?`<br>나머지 ${read}개는 내용을 읽었지만 업무 낱말이 없었어요. 표에서 직접 정해 주세요.`:''}
    ${hwp.length?`<details><summary class="note">hwpx로 바꿀 파일 ${hwp.length}개 보기</summary><div class="path">${hwp.slice(0,200).map(f=>esc(f.path)+(f.pii&&f.pii.note?' — '+esc(f.pii.note):'')).join('<br>')}${hwp.length>200?'<br>…':''}</div></details>`:''}</div>`;
 }
