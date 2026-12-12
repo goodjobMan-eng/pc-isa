@@ -220,7 +220,13 @@ async function contentScan(){
       const r=await PII.extractText(f.file,f.ext);
       if(r.skipped)f.pii={level:0,total:0,hits:{},skipped:true,note:r.note};
       else if(r.text===undefined)f.pii={level:0,total:0,hits:{},locked:r.locked,fail:true,note:r.note};
-      else{f.pii=PII.findPII(r.text);f.pii.note=r.note}
+      else{
+        f.pii=PII.findPII(r.text);f.pii.note=r.note;
+        // 꺼낸 글자로 부서·업무를 다시 짐작한다(직접 고친 파일은 그대로)
+        if(window.ORG&&!meta[f.id]){const g=ORG.guess(f.path,f.name,r.text);
+          if(g.task!==f.task||g.dept!==f.dept){f.dept=g.dept;f.task=g.task;if(!saved[f.id]&&f.bucket!=='del')f.bucket=guessBucket(g.task)}
+          f.metaFrom=g.from}
+      }
     }catch(e){f.pii={level:0,total:0,hits:{},fail:true,note:'읽지 못함'}}
     if(f.pii.level>=2&&!saved[f.id])f.bucket='del';
     scan.i++;
@@ -481,7 +487,7 @@ function viewOrg(){
   const allDepts=[...new Set([...ORG.DEPTS,...depts])],allTasks=[...new Set([...ORG.TASKS.map(t=>t[0]),...L.map(f=>f.task),'기타'])];
   const v=orgList(),shown=v.slice(0,500),opt2=(o,cur)=>Object.entries(o).map(([k,n])=>`<option value="${esc(k)}"${k===cur?' selected':''}>${esc(n)}</option>`).join('');
   const filtered=tidy.dept!=='all'||tidy.task!=='all'||tidy.q;
-  return `<p class="note">파일 이름과 폴더 이름을 보고 부서·업무를 짐작하고, 날짜는 파일 이름 속 날짜(없으면 수정한 날짜)로 학년도(3월~다음 해 2월)를 정했어요. 틀린 건 표에서 바로 고치세요. 4단계 백업 때 이 순서대로 폴더가 만들어집니다.</p>
+  return `<p class="note">파일 이름·폴더 이름과 파일 내용을 보고 부서·업무를 짐작하고(내용은 이 PC 안에서만 읽어요), 날짜는 파일 이름 속 날짜(없으면 수정한 날짜)로 학년도(3월~다음 해 2월)를 정했어요. 틀린 건 표에서 바로 고치세요. 4단계 백업 때 이 순서대로 폴더가 만들어집니다.</p>
   <div class="row">
    <label class="note">폴더 순서 <select id="order">${opt2(ORDERS,opt.order)}</select></label>
    <label class="note">날짜 단위 <select id="unit">${opt2(UNITS,opt.unit)}</select></label>
@@ -505,7 +511,7 @@ function viewOrg(){
   ${shown.map(f=>`<tr><td><input type="checkbox" data-osel="${esc(f.id)}"${osel.has(f.id)?' checked':''}></td>
    <td><div>${esc(f.name)}</div><div class="org-to">→ ${esc(ORG.folderOf(f,opt.unit,opt.order.split(',')))}/</div><div class="path">${esc(f.path)}</div></td>
    <td><input type="text" list="deptList" data-md="${esc(f.id)}" value="${esc(f.dept)}" aria-label="부서"></td>
-   <td><input type="text" list="taskList" data-mt="${esc(f.id)}" value="${esc(f.task)}" aria-label="업무"></td>
+   <td><input type="text" list="taskList" data-mt="${esc(f.id)}" value="${esc(f.task)}" aria-label="업무">${meta[f.id]?'<div class="note">직접 고침</div>':f.metaFrom==='content'?'<div class="note">내용으로 짐작</div>':''}</td>
    <td class="num">${esc(per(f))}<div class="note">${f.dateFrom==='name'?'이름 속 날짜':'수정한 날짜'}</div></td></tr>`).join('')||`<tr><td colspan="5" class="empty">조건에 맞는 파일이 없어요.</td></tr>`}
   </tbody></table></div>
   <div class="desk">

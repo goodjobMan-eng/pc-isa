@@ -124,15 +124,22 @@
   const GRADE_RE = /([1-6])\s*학년/;
   const DEPTS = ['교무기획부', '교육연구부', '생활인권부', '진로상담부', '정보부', '과학부', '체육부', '방과후부', '학년부', '행정실'];
 
-  function guess(path, name) {
+  /* text: 파일 내용(있으면). 이름에서 낱말이 보이면 3점, 폴더 이름 1점,
+     내용은 한 번 나올 때마다 0.4점(낱말마다 최대 2점). 내용만으로 정하려면 1.2점(세 번쯤) 이상이어야 한다 */
+  function guess(path, name, text) {
     const p = String(path).normalize('NFC').toLowerCase().replace(/\s+/g, '');
     const n = String(name).normalize('NFC').toLowerCase().replace(/\s+/g, '');
+    const t = text ? String(text).slice(0, 30000).normalize('NFC').toLowerCase().replace(/\s+/g, '') : '';
     let best = null, bestScore = 0;
     TASKS.forEach(([task, dept, words], i) => {
-      let sc = 0;
-      for (const w of words) { if (n.includes(w)) sc += 3; else if (p.includes(w)) sc += 1 }
-      sc -= i * 0.001; // 같은 점수면 앞쪽(더 구체적인) 업무
-      if (sc > bestScore) { bestScore = sc; best = { task, dept } }
+      let base = 0, tx = 0;
+      for (const w of words) {
+        if (n.includes(w)) base += 3; else if (p.includes(w)) base += 1;
+        if (t) tx += Math.min(t.split(w).length - 1, 5) * 0.4;
+      }
+      if (!base && tx < 1.2) return;
+      const sc = base + tx - i * 0.001; // 같은 점수면 앞쪽(더 구체적인) 업무
+      if (sc > bestScore) { bestScore = sc; best = { task, dept, from: base ? 'name' : 'content' } }
     });
     let dept = best ? best.dept : '기타';
     const task = best ? best.task : '기타';
@@ -142,7 +149,7 @@
       if (m) { dept = m[0]; break }
     }
     if (dept === '학년부') { const g = (String(name) + '/' + String(path)).match(GRADE_RE); if (g) dept = g[1] + '학년' }
-    return { dept, task };
+    return { dept, task, from: best ? best.from : '' };
   }
 
   // ---------- 3. 날짜 ----------
