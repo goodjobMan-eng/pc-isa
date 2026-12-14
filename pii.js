@@ -72,8 +72,11 @@
       if (h.samples.length < 3) h.samples.push(shown);
     };
     if (!text) return summarize(hits);
+    if (text.length > TEXT_CAP) text = text.slice(0, TEXT_CAP);
     let m;
-    const taken = []; // 주민번호로 잡힌 위치는 다른 형식에서 다시 잡지 않음
+    // 주민번호 등으로 잡힌 위치는 다른 형식에서 다시 잡지 않음 (글자마다 표시해 두어 빠르게 확인)
+    const mark = new Uint8Array(text.length + 1);
+    const taken = { push: ([a, b]) => mark.fill(1, a, b) };
     RE.rrnDash.lastIndex = 0;
     while ((m = RE.rrnDash.exec(text))) {
       const d = digits(m[0]);
@@ -90,7 +93,7 @@
       const d = digits(m[0]);
       add('rrnMask', d + m.index, mask.rrnMask(d), true);
     }
-    const free = (i, j) => !taken.some(([a, b]) => i < b && j > a);
+    const free = (i, j) => { for (let k = i; k < j; k++) if (mark[k]) return false; return true; };
     for (const t of ['card', 'driver', 'phone', 'tel']) {
       RE[t].lastIndex = 0;
       while ((m = RE[t].exec(text))) {
@@ -132,6 +135,9 @@
   const RAW_EXT = ['doc', 'xls', 'ppt', 'cell', 'show', 'nxl', 'hwt'];
   const SKIP_EXT = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'heic', 'mp4', 'mov', 'avi', 'wmv', 'mkv', 'mp3', 'wav', 'm4a', 'exe', 'msi', 'dll', 'iso', 'zip', '7z', 'egg', 'alz', 'rar', 'lnk', 'ttf', 'otf'];
   const MAX = 60 * 1024 * 1024;
+  // 한 파일에서 검사할 글자 수와, 통째로 훑을 크기의 한도 (큰 파일 하나에 브라우저가 멈추지 않게)
+  const TEXT_CAP = 3000000, RAW_CAP = 8 * 1024 * 1024, UNKNOWN_MAX = 20 * 1024 * 1024;
+  const KNOWN = new Set(['hwp', 'pdf']);
 
   function canScan(ext) { return !SKIP_EXT.includes(ext); }
 
@@ -163,12 +169,13 @@
       if (!/\.(xml|rels)$/i.test(name) || /\.rels$/i.test(name)) continue;
       if (/(theme|styles|settings|fontTable|webSettings|numbering|header\.xml$|\/media\/)/i.test(name) && !/sharedStrings/i.test(name)) continue;
       parts.push(stripXml(await zip.files[name].async('string')));
+      if (parts.reduce((a, x) => a + x.length, 0) > TEXT_CAP) break;
     }
     return parts.join('\n');
   }
 
   function rawText(buf) {
-    const u8 = new Uint8Array(buf);
+    const u8 = new Uint8Array(buf, 0, Math.min(buf.byteLength, RAW_CAP));
     let latin = '';
     for (let i = 0; i < u8.length; i += 65536) latin += String.fromCharCode.apply(null, u8.subarray(i, i + 65536));
     const u16 = new TextDecoder('utf-16le').decode(u8.subarray(0, u8.length - (u8.length % 2)));
@@ -193,7 +200,8 @@
     }
     const fat = [];
     for (const s of difat) for (let i = 0; i < ss / 4; i++) fat.push(dv.getUint32(off(s) + i * 4, true));
-    const chain = (s, table) => { const r = []; let g = 0; while (s < 0xFFFFFFFA && g++ < 1e6) { r.push(s); s = table[s]; } return r; };
+    const maxSec = Math.ceil(buf.byteLength / ss) + 1;
+    const chain = (s, table) => { const r = []; let g = 0; while (s < 0xFFFFFFFA && s < table.length && g++ < maxSec) { r.push(s); s = table[s]; } return r; };
     const readBig = (s, size) => {
       const out = new Uint8Array(size); let p = 0;
       for (const c of chain(s, fat)) { const n = Math.min(ss, size - p); if (n <= 0) break; out.set(u8.subarray(off(c), off(c) + n), p); p += n; }
@@ -203,7 +211,7 @@
     const ddv = new DataView(dirBytes.buffer);
     const entries = [];
     for (let i = 0; i + 128 <= dirBytes.length; i += 128) {
-      const nl = ddv.getUint16(i + 64, true); if (!nl) continue;
+      const nl = ddv.getUint16(i + 64, true); if (!nl || nl > 64) continue;
       const name = new TextDecoder('utf-16le').decode(dirBytes.subarray(i, i + nl - 2));
       entries.push({ name, type: dirBytes[i + 66], start: ddv.getUint32(i + 116, true), size: ddv.getUint32(i + 120, true) });
     }
@@ -290,15 +298,22 @@
   }
   async function pdfText(buf) {
     const lib = await loadPdfJs();
+    // 20초 안에 못 읽으면 그 PDF의 작업을 끝내고(다음 PDF가 막히지 않게) 넘어간다
+    const task = lib.getDocument({ data: new Uint8Array(buf) });
+    const timer = setTimeout(() => { try { task.destroy(); } catch (e) { } }, 20000);
+    try { return await pdfPages(task); } finally { clearTimeout(timer); }
+  }
+  async function pdfPages(task) {
     let doc;
-    try { doc = await lib.getDocument({ data: new Uint8Array(buf) }).promise; }
+    try { doc = await task.promise; }
     catch (e) { const err = new Error(e && e.name === 'PasswordException' ? '암호가 걸린 PDF' : '열 수 없는 PDF'); err.locked = e && e.name === 'PasswordException'; throw err; }
     const parts = [];
-    for (let i = 1; i <= Math.min(doc.numPages, 300); i++) {
-      const tc = await (await doc.getPage(i)).getTextContent();
-      parts.push(tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join(''));
-    }
-    doc.destroy();
+    try {
+      for (let i = 1; i <= Math.min(doc.numPages, 100); i++) {
+        const tc = await (await doc.getPage(i)).getTextContent();
+        parts.push(tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join(''));
+      }
+    } finally { doc.destroy(); }
     return parts.join('\n');
   }
 
@@ -307,6 +322,8 @@
     if (!canScan(ext)) return { skipped: true, note: '내용 검사 안 하는 종류' };
     if (file.size > MAX) return { skipped: true, note: '60MB 넘는 파일은 건너뜀' };
     if (file.size === 0) return { text: '' };
+    if (!TEXT_EXT.includes(ext) && !ZIP_EXT.includes(ext) && !RAW_EXT.includes(ext) && !KNOWN.has(ext) && file.size > UNKNOWN_MAX)
+      return { skipped: true, note: '모르는 종류의 큰 파일은 건너뜀' };
     const buf = await file.arrayBuffer();
     try {
       if (TEXT_EXT.includes(ext)) return { text: decodeText(buf) };

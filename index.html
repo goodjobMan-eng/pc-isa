@@ -157,7 +157,7 @@ const CHECK=[
   ['휴지통 비우기','마지막으로 휴지통을 비웁니다.'],
   ['권한이 막히면 정보 담당에게 문의','학교 PC 정책상 계정 삭제가 막혀 있을 수 있습니다.']]]];
 
-let files=[],step=0,filt={q:'',cat:'all',bucket:'all',risk:'all',sort:'risk'},sel=new Set(),scan={on:false,stop:false,i:0,n:0};
+let files=[],fileIds=new Set(),step=0,filt={q:'',cat:'all',bucket:'all',risk:'all',sort:'risk'},sel=new Set(),scan={on:false,stop:false,i:0,n:0};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(0)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':(b/1073741824).toFixed(2)+' GB';
@@ -180,7 +180,7 @@ function addFile(file,path,dir,root,kind){
   const name=file.name,ext=(name.split('.').pop()||'').toLowerCase();
   if(/^(desktop\.ini|thumbs\.db|~\$)/i.test(name))return;
   const risk=riskOf(name),id=path;
-  if(files.some(f=>f.id===id))return;
+  if(fileIds.has(id))return;fileIds.add(id);
   const g=window.ORG?ORG.guess(path,name,'',deptMap):{dept:'기타',task:'기타'},m=meta[id]||{};
   const dt=window.ORG?ORG.dateOf(name,file.lastModified):{d:new Date(file.lastModified),from:'mtime'};
   files.push({id,name,path,ext,size:file.size,mtime:file.lastModified,file,cat:catOf(ext),risk,pii:null,
@@ -221,7 +221,8 @@ async function contentScan(){
     if(scan.stop)break;
     scan.cur=f.name;
     try{
-      const r=await PII.extractText(f.file,f.ext);
+      // 한 파일이 오래 걸리면(손상된 PDF 등) 30초 뒤 건너뛴다
+      const r=await Promise.race([PII.extractText(f.file,f.ext),new Promise(ok=>setTimeout(()=>ok({skipped:true,note:'너무 오래 걸려 건너뜀'}),30000))]);
       if(r.skipped)f.pii={level:0,total:0,hits:{},skipped:true,note:r.note};
       else if(r.text===undefined)f.pii={level:0,total:0,hits:{},locked:r.locked,fail:true,note:r.note};
       else{
@@ -824,7 +825,7 @@ async function deleteDel(){
       await f.dir.removeEntry(f.name);f.gone=true;ok++;
     }catch(e){fail.push([f,e&&e.name==='NotFoundError'?'이미 없음':'지우지 못함(사용 중이거나 권한 없음)'])}
   }
-  files=files.filter(f=>!f.gone);groups=null;
+  for(const f of files)if(f.gone)fileIds.delete(f.id);files=files.filter(f=>!f.gone);groups=null;
   for(const id of Object.keys(saved))if(!files.some(f=>f.id===id))delete saved[id];
   store.set('buckets',saved);
   delMsg=(ok?`<div class="ok">${ok}개를 영구 삭제했어요. 휴지통에도 남지 않아요.</div>`:'')+
@@ -850,7 +851,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.s){step=+t.dataset.s;render()}
   else if(t.dataset.go){step=+t.dataset.go;render();scrollTo({top:0,behavior:'smooth'})}
   else if(t.id==='add')pickFolder();
-  else if(t.id==='reset'){scan.stop=true;files=[];groups=null;picks.clear();sel.clear();osel.clear();render()}
+  else if(t.id==='reset'){scan.stop=true;files=[];fileIds.clear();groups=null;picks.clear();sel.clear();osel.clear();render()}
   else if(t.dataset.sub){tidy.sub=+t.dataset.sub;render()}
   else if(t.dataset.gnav){tidy.gi=Math.max(0,tidy.gi+ +t.dataset.gnav);render()}
   else if(t.dataset.gj){tidy.gi=+t.dataset.gj;render()}
