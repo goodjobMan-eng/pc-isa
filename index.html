@@ -108,7 +108,7 @@ button.big.done{border-color:var(--take);color:var(--take)}
 </head>
 <body>
 <div class="band"><div class="wrap">
-  <h1>PC 이사 도우미</h1>
+  <h1>PC 이사 도우미 <small style="font-size:13px;font-weight:400;opacity:.7">버전 12.14-2</small></h1>
   <p class="lead">학년말 교실 PC를 비우기 전에, 버튼 네 개로 정리 → 백업 → 지우기까지 끝냅니다.</p>
   <span class="safe">파일은 이 PC 밖으로 나가지 않아요. 브라우저 안에서만 읽습니다.</span>
   <div class="modes" id="modes"></div>
@@ -205,7 +205,7 @@ $('#dirInput').addEventListener('change',e=>{
   const kind=pendKind;pendKind='';
   if(e.target.files.length)setBusy('폴더를 살펴보는 중…');
   for(const f of e.target.files){const p=f.webkitRelativePath||f.name;if(p.split('/').slice(0,-1).some(s=>SKIP.test(s)||OWN.test(s)))continue;addFile(f,p,undefined,undefined,kind)}
-  if(kind&&e.target.files.length){if(!easy.dirs.includes(kind))easy.dirs.push(kind);easy.backup=null}
+  if(e.target.files.length){if(kind&&!easy.dirs.includes(kind))easy.dirs.push(kind);easy.backup=null}
   e.target.value='';done();
 });
 function setBusy(t){$('#view').innerHTML=`<div class="panel empty">${esc(t)}</div>`}
@@ -282,7 +282,7 @@ function viewFind(){
   return `<div class="panel"><h2>1. 찾기 — 정리할 폴더를 고르세요</h2>
   <p class="note">아래 폴더를 하나씩 추가하세요. 하위 폴더까지 모두 살펴봅니다. AppData·Windows 같은 시스템 폴더는 건너뜁니다.</p>
   <div class="chips">${['바탕화면','문서','다운로드','사진','동영상','내 문서 › 교육청 메신저 폴더','내 문서 › 카카오톡 받은 파일','D드라이브'].map(x=>`<span class="chip">${x}</span>`).join('')}</div>
-  <div class="row"><button class="b p" data-ep="desktop">바탕화면</button><button class="b p" data-ep="documents">문서</button><button class="b p" data-ep="downloads">다운로드</button><button class="b" id="add">다른 폴더 추가</button>${n?`<button class="b" id="reset">목록 비우기</button>`:''}</div>
+  <div class="row"><button class="b p" data-ep="desktop">바탕화면</button><button class="b p" data-ep="documents">문서</button><button class="b p" data-ep="downloads">다운로드</button><button class="b" data-ep="other">다른 폴더</button><button class="b" id="add" title="D드라이브 폴더처럼 브라우저가 열어 주는 폴더는, 이 방법으로 열면 개인정보 파일을 브라우저에서 바로 지울 수 있어요">다른 폴더 (바로 지우기)</button>${n?`<button class="b" id="reset">목록 비우기</button>`:''}</div>
   ${n?`<div class="ok">지금까지 파일 <b>${n.toLocaleString()}</b>개, ${fmt(sz)}를 찾았어요. 파일 이름이나 내용에서 개인정보가 보이는 파일 <b>${files.filter(isRisky).length}</b>개는 '파기할 것'에 먼저 넣어 두었습니다. 내용 검사가 끝나면 아래에 종류별로 정리돼요.</div><button class="b p" data-go="1">2. 정리로 →</button>`:''}
   ${n?msgNote():''}
   ${foundSummary()}
@@ -392,11 +392,8 @@ async function aiZip(){
 // 그 세 곳은 파일 읽기 창(폴더 업로드)으로 읽고, 그 안의 개인정보 파일은 흔적 지우기 스크립트가 지운다
 let pendKind='';
 async function easyPick(kind){
-  if(kind!=='other'||!canPick()){pendKind=kind==='other'?'':kind;$('#dirInput').click();return}
-  let d;try{d=await window.showDirectoryPicker({id:'e_'+kind,mode:'read'})}catch(e){if(e.name!=='AbortError'){$('#dirInput').click()}return}
-  setBusy('폴더를 살펴보는 중…');await walk(d,d.name,d);
-  if(!easy.dirs.includes(kind))easy.dirs.push(kind);
-  easy.backup=null;done();
+  // 다른 폴더도 업로드 창으로 연다(폴더 선택 창은 바탕화면·문서·C드라이브 등을 막아서 헷갈린다)
+  pendKind=kind==='other'?'':kind;$('#dirInput').click();
 }
 // 비슷한 파일 묶음은 추천대로 정한다(옛 버전도 백업에서 버리지 않고 '옛버전' 폴더에 따로 넣는다)
 function easyAuto(){for(const g of getGroups())if(!gDone(g))decide(g,pickOf(g))}
