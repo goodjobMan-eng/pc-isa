@@ -176,7 +176,7 @@ const catOf=ext=>{for(const k in CATS)if(CATS[k].includes(ext))return k;return '
 const riskOf=name=>RISK.filter(w=>name.includes(w));
 const canPick=()=>'showDirectoryPicker' in window;
 
-function addFile(file,path,dir,root){
+function addFile(file,path,dir,root,kind){
   const name=file.name,ext=(name.split('.').pop()||'').toLowerCase();
   if(/^(desktop\.ini|thumbs\.db|~\$)/i.test(name))return;
   const risk=riskOf(name),id=path;
@@ -184,7 +184,7 @@ function addFile(file,path,dir,root){
   const g=window.ORG?ORG.guess(path,name,'',deptMap):{dept:'기타',task:'기타'},m=meta[id]||{};
   const dt=window.ORG?ORG.dateOf(name,file.lastModified):{d:new Date(file.lastModified),from:'mtime'};
   files.push({id,name,path,ext,size:file.size,mtime:file.lastModified,file,cat:catOf(ext),risk,pii:null,
-    dir,root,deptFrom:g.deptFrom,dept:m.dept||g.dept,task:m.task||g.task,date:dt.d,dateFrom:dt.from,
+    dir,root,kind:kind||'',deptFrom:g.deptFrom,dept:m.dept||g.dept,task:m.task||g.task,date:dt.d,dateFrom:dt.from,
     bucket:saved[id]||(risk.length?'del':guessBucket(m.task||g.task))});
   groups=null;
 }
@@ -202,7 +202,10 @@ async function pickFolder(){
   $('#dirInput').click();
 }
 $('#dirInput').addEventListener('change',e=>{
-  for(const f of e.target.files){const p=f.webkitRelativePath||f.name;if(p.split('/').slice(0,-1).some(s=>SKIP.test(s)||OWN.test(s)))continue;addFile(f,p)}
+  const kind=pendKind;pendKind='';
+  if(e.target.files.length)setBusy('폴더를 살펴보는 중…');
+  for(const f of e.target.files){const p=f.webkitRelativePath||f.name;if(p.split('/').slice(0,-1).some(s=>SKIP.test(s)||OWN.test(s)))continue;addFile(f,p,undefined,undefined,kind)}
+  if(kind&&e.target.files.length){if(!easy.dirs.includes(kind))easy.dirs.push(kind);easy.backup=null}
   e.target.value='';done();
 });
 function setBusy(t){$('#view').innerHTML=`<div class="panel empty">${esc(t)}</div>`}
@@ -278,7 +281,7 @@ function viewFind(){
   return `<div class="panel"><h2>1. 찾기 — 정리할 폴더를 고르세요</h2>
   <p class="note">아래 폴더를 하나씩 추가하세요. 하위 폴더까지 모두 살펴봅니다. AppData·Windows 같은 시스템 폴더는 건너뜁니다.</p>
   <div class="chips">${['바탕화면','문서','다운로드','사진','동영상','내 문서 › 교육청 메신저 폴더','내 문서 › 카카오톡 받은 파일','D드라이브'].map(x=>`<span class="chip">${x}</span>`).join('')}</div>
-  <div class="row"><button class="b p" id="add">폴더 추가</button>${n?`<button class="b" id="reset">목록 비우기</button>`:''}</div>
+  <div class="row"><button class="b p" data-ep="desktop">바탕화면</button><button class="b p" data-ep="documents">문서</button><button class="b p" data-ep="downloads">다운로드</button><button class="b" id="add">다른 폴더 추가</button>${n?`<button class="b" id="reset">목록 비우기</button>`:''}</div>
   ${n?`<div class="ok">지금까지 파일 <b>${n.toLocaleString()}</b>개, ${fmt(sz)}를 찾았어요. 파일 이름이나 내용에서 개인정보가 보이는 파일 <b>${files.filter(isRisky).length}</b>개는 '파기할 것'에 먼저 넣어 두었습니다. 내용 검사가 끝나면 아래에 종류별로 정리돼요.</div><button class="b p" data-go="1">2. 정리로 →</button>`:''}
   ${n?msgNote():''}
   ${foundSummary()}
@@ -346,7 +349,7 @@ function aiPrompt(){return `이 폴더(${aiTop()})의 파일을 부서 › 업�
 function viewAI(){
   const why={};let ok=[];
   for(const f of files){const w=aiWhy(f);if(w)why[w]=(why[w]||0)+1;else ok.push(f)}
-  return `<p class="note">개인정보가 없다고 확인된 파일만 새 폴더(<b>${esc(aiTop())}</b>)에 복사해요. 그 폴더만 Claude·Codex 같은 AI에게 지정하세요. 원본은 그대로 두고, 확인하지 못한 파일은 넣지 않아요. 아이프라이버시 같은 학교 검출 프로그램을 먼저 돌리면 더 안전해요.</p>
+  return `<p class="note">개인정보가 없다고 확인된 파일만 새 폴더(<b>${esc(aiTop())}</b>)에 복사해요. 그 폴더만 Claude·Codex 같은 AI에게 지정하세요. 원본은 그대로 두고, 확인하지 못한 파일은 넣지 않아요. 아이프라이버시 같은 학교 검출 프로그램을 먼저 돌리면 더 안전해요. ${DESK_TIP}</p>
   <ul class="sum"><li>✅ 넣을 파일 <b>${ok.length}</b>개</li>${Object.entries(AI_WHY).filter(([k])=>why[k]).map(([k,t])=>`<li>⛔ 뺄 파일 <b>${why[k]}</b>개 — ${t}</li>`).join('')}</ul>
   ${scan.on?'<div class="warn">파일 내용 검사가 끝나야 만들 수 있어요.</div>':''}
   <div class="row">${canPick()?`<button class="b p" id="toAI"${ok.length&&!scan.on?'':' disabled'}>바탕화면에 AI용 폴더 만들기</button>`:''}<button class="b" id="aiZip"${ok.length&&!scan.on?'':' disabled'}>ZIP으로 받기</button></div>
@@ -357,13 +360,21 @@ function viewAI(){
 }
 const aiList=()=>files.filter(f=>!aiWhy(f)).map(f=>[f,f.path]);
 const aiProg=(n,t)=>{const el=$('#aiprog');if(el)el.textContent=`복사 중 ${n} / ${t}`};
+// 크롬·엣지는 바탕화면 자체를 고르지 못하게 막는다. 열린 창에서 '새 폴더'를 만들어 고르면,
+// 그 폴더가 비어 있으면 바로 거기에, 아니면 그 안에 name 폴더를 만든다
+async function pickDeskTop(name){
+  let root;try{root=await window.showDirectoryPicker({id:'desk',mode:'readwrite',startIn:'desktop'})}catch(e){return null}
+  for await(const _ of root.keys())return {top:await root.getDirectoryHandle(name,{create:true}),where:root.name+'/'+name};
+  return {top:root,where:root.name};
+}
+const DESK_TIP='창이 바탕화면에서 열리면 <b>새 폴더</b>를 만들어 그 폴더를 고르세요. 브라우저가 바탕화면 자체는 고르지 못하게 막아 두었어요.';
 async function makeAI(){
-  let root;try{root=await window.showDirectoryPicker({id:'desk',mode:'readwrite',startIn:'desktop'})}catch(e){return}
-  const top=await root.getDirectoryHandle(aiTop(),{create:true}),list=aiList();
+  const pk=await pickDeskTop(aiTop());if(!pk)return;
+  const top=pk.top,list=aiList();
   const r=await writeAll(top,list,aiProg);
   try{const w=await (await top.getFileHandle('AI에게_줄_지시문.txt',{create:true})).createWritable();await w.write('﻿'+aiPrompt().replace(/\n/g,'\r\n'));await w.close()}catch(e){}
   aiOpen=true;
-  aiMsg=(r.ok?`<div class="ok">${r.ok}개를 '${esc(root.name+'/'+aiTop())}'에 복사했어요. 이 폴더만 AI에게 지정하세요.</div>`:'')+(r.fail.length?`<div class="warn">${r.fail.length}개는 복사하지 못했어요.</div>`:'');
+  aiMsg=(r.ok?`<div class="ok">${r.ok}개를 '${esc(pk.where)}'에 복사했어요. 이 폴더만 AI에게 지정하세요.</div>`:'')+(r.fail.length?`<div class="warn">${r.fail.length}개는 복사하지 못했어요.</div>`:'');
   render();
 }
 async function aiZip(){
@@ -376,9 +387,12 @@ async function aiZip(){
 }
 
 // ---------- 간단히: 넣기 → 자동 정리 → 백업 → 지우기 ----------
+// 크롬·엣지는 바탕화면·문서·다운로드 폴더 자체를 '시스템 파일'이라며 열어 주지 않는다.
+// 그 세 곳은 파일 읽기 창(폴더 업로드)으로 읽고, 그 안의 개인정보 파일은 흔적 지우기 스크립트가 지운다
+let pendKind='';
 async function easyPick(kind){
-  if(!canPick()){$('#dirInput').click();return}
-  let d;try{d=await window.showDirectoryPicker({id:'e_'+kind,mode:'read',...(kind==='other'?{}:{startIn:kind})})}catch(e){return}
+  if(kind!=='other'||!canPick()){pendKind=kind==='other'?'':kind;$('#dirInput').click();return}
+  let d;try{d=await window.showDirectoryPicker({id:'e_'+kind,mode:'read'})}catch(e){if(e.name!=='AbortError'){$('#dirInput').click()}return}
   setBusy('폴더를 살펴보는 중…');await walk(d,d.name,d);
   if(!easy.dirs.includes(kind))easy.dirs.push(kind);
   easy.backup=null;done();
@@ -420,14 +434,14 @@ function viewEasy(){
   if(ready&&window.ORG)easyAuto();
   const pii=files.filter(f=>f.bucket==='del'),old=files.filter(f=>!live(f)&&f.bucket!=='del'),take=files.filter(f=>f.bucket!=='del');
   const bk=easy.backup,backed=!!(bk&&!bk.fail.length);
-  const piiLeft=pii.filter(f=>f.dir),piiHand=pii.filter(f=>!f.dir);
+  const piiLeft=pii.filter(f=>f.dir),piiScr=pii.filter(f=>!f.dir&&f.kind),piiHand=pii.filter(f=>!f.dir&&!f.kind);
   const card=(no,title,state,body)=>`<section class="ec ${state}"><h2><span class="no">${state==='dn'?'✓':no}</span>${title}</h2>${body}</section>`;
   const depts={};for(const f of take)if(live(f))depts[f.dept]=(depts[f.dept]||0)+1;
   const topD=Object.entries(depts).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([d,c])=>`${esc(d)} ${c}`).join(', ');
   const kinds=[['desktop','바탕화면'],['documents','문서'],['downloads','다운로드']];
   return `<div class="easy">
   ${card(1,'정리할 폴더 넣기',n?'dn':'',`
-   <p class="note">버튼을 누르고, 열린 창에서 <b>폴더 선택</b>만 누르세요. 세 개 모두 넣는 것을 추천해요. 교육청 메신저·카카오톡 받은 파일은 '문서' 안에 있어요.</p>
+   <p class="note">버튼을 누르고, 열린 창 왼쪽에서 같은 이름(바탕 화면·문서·다운로드)을 고른 뒤 <b>업로드</b>를 누르세요. "파일을 업로드할까요?"라고 물어도 파일은 PC 밖으로 나가지 않아요. 세 개 모두 넣는 것을 추천해요. 교육청 메신저·카카오톡 받은 파일은 '문서' 안에 있어요.</p>
    <div class="row">${kinds.map(([k,l])=>`<button class="b big${easy.dirs.includes(k)?' done':''}" data-ep="${k}">${easy.dirs.includes(k)?'✓ ':''}${l}</button>`).join('')}<button class="b" data-ep="other">다른 폴더 (D드라이브 등)</button></div>
    ${n?`<p class="note">지금까지 파일 ${n.toLocaleString()}개</p>`:''}`)}
   ${card(2,'자동 정리',!n?'off':ready?'dn':'',
@@ -452,10 +466,11 @@ function viewEasy(){
    !backed?'<p class="note">3번 백업이 끝나야 할 수 있어요.</p>'
    :`<p><b>가장 확실한 방법은 PC 초기화(포맷)예요.</b> 정보 담당 선생님께 해도 되는지 물어보세요. 어렵다면 아래 두 개를 누르세요.</p>
     <div class="row" style="margin:10px 0">
-     <button class="b big" id="easyDel" style="border-color:var(--del);color:var(--del)"${piiLeft.filter(f=>!dskip.has(f.id)).length?'':' disabled'}>① 개인정보 파일 ${piiLeft.filter(f=>!dskip.has(f.id)).length}개 지우기</button>
+     ${piiLeft.length?`<button class="b big" id="easyDel" style="border-color:var(--del);color:var(--del)"${piiLeft.filter(f=>!dskip.has(f.id)).length?'':' disabled'}>① 개인정보 파일 ${piiLeft.filter(f=>!dskip.has(f.id)).length}개 지우기</button>`:''}
      <button class="b big" id="getWipe"${window.WIPE?'':' disabled'}>② 남은 흔적 지우기 파일 받기</button>
     </div>
-    ${piiLeft.length?`<details><summary class="note">① 지울 파일 목록 보기 (빼고 싶은 파일은 체크 해제)</summary><div class="scroll" style="max-height:35vh"><table><tbody>${piiLeft.map(f=>`<tr><td><input type="checkbox" data-dsel="${esc(f.id)}"${dskip.has(f.id)?'':' checked'}></td><td>${esc(f.name)}<div class="path">${esc(f.path)}</div>${hitLine(f)}${f.risk.length?`<div class="risk">이름에 '${esc(f.risk.join(', '))}'</div>`:''}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+    ${piiLeft.length+piiScr.length?`<details><summary class="note">지울 개인정보 파일 목록 보기 (빼고 싶은 파일은 체크 해제)</summary><div class="scroll" style="max-height:35vh"><table><tbody>${[...piiLeft,...piiScr].map(f=>`<tr><td><input type="checkbox" data-dsel="${esc(f.id)}"${dskip.has(f.id)?'':' checked'}></td><td>${esc(f.name)}<div class="path">${esc(f.path)}</div>${hitLine(f)}${f.risk.length?`<div class="risk">이름에 '${esc(f.risk.join(', '))}'</div>`:''}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+    ${piiScr.length?`<p class="note">바탕화면·문서·다운로드에 있는 개인정보 파일 ${piiScr.filter(f=>!dskip.has(f.id)).length}개는 ② 파일이 지워요.</p>`:''}
     ${piiHand.length?`<p class="note">${piiHand.length}개는 이 브라우저에서 지울 수 없어 직접 지워야 해요. '자세히' › 5단계에 목록이 있어요.</p>`:''}
     <div id="delResult">${delMsg}</div>
     <p class="note">② 받은 파일을 오른쪽 클릭 › <b>PowerShell에서 실행</b>. 인증서를 USB에 옮기고, 브라우저·구글·카카오톡·메신저·AI 앱 로그인 기록을 지워요. 지우기 전에 목록을 보여 주고 확인을 받아요. 이 브라우저도 닫고 실행하세요.</p>
@@ -556,7 +571,7 @@ function viewOrg(){
   </tbody></table></div>
   <div class="desk">
    <h3>바탕화면에 정리 폴더 만들기</h3>
-   <p class="note">위 표대로 파일을 복사해 바탕화면에 <b>${esc(deskName())}</b> 폴더를 만들어요. 그 안에 ${esc(ORDERS[opt.order])} 순서로 폴더가 생기고, 원래 위치를 적은 '정리목록.csv'도 함께 들어갑니다. 원래 파일은 옮기거나 지우지 않아요. '파기할 것'과 옛 버전은 넣지 않습니다.</p>
+   <p class="note">위 표대로 파일을 복사해 바탕화면에 <b>${esc(deskName())}</b> 폴더를 만들어요. 그 안에 ${esc(ORDERS[opt.order])} 순서로 폴더가 생기고, 원래 위치를 적은 '정리목록.csv'도 함께 들어갑니다. 원래 파일은 옮기거나 지우지 않아요. '파기할 것'과 옛 버전은 넣지 않습니다. ${DESK_TIP}</p>
    ${scan.on?'<div class="warn">아직 파일 내용 검사 중이에요. 끝난 뒤에 만들면 개인정보 파일이 섞이지 않아요.</div>':''}
    <div class="row">
     <button class="b p" id="toDesk"${canPick()&&L.length?'':' disabled'}>바탕화면 폴더 고르고 만들기 (${L.length}개)</button>
@@ -706,12 +721,12 @@ function deskPlan(){
 const csvBlob=rows=>new Blob(['\ufeff'+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n')],{type:'text/csv'});
 const deskCsv=list=>csvBlob([['정리된 위치','원래 위치','부서','업무','날짜','크기(바이트)']].concat(list.map(([f,rel])=>[rel,f.path,f.dept,f.task,per(f),f.size])));
 async function copyToDesktop(){
-  let root;try{root=await window.showDirectoryPicker({id:'desk',mode:'readwrite',startIn:'desktop'})}catch(e){return}
-  const name=deskName(),top=await root.getDirectoryHandle(name,{create:true}),list=deskPlan();
+  const pk=await pickDeskTop(deskName());if(!pk)return;
+  const top=pk.top,list=deskPlan();
   const {ok,fail}=await writeAll(top,list);
   try{const w=await (await top.getFileHandle('정리목록.csv',{create:true})).createWritable();await w.write(deskCsv(list));await w.close()}catch(e){}
   await writeUnreadNote(top,list);
-  report(ok,fail,`'${root.name}/${name}' 폴더`,false);
+  report(ok,fail,`'${pk.where}' 폴더`,false);
 }
 async function deskZip(){
   if(!window.JSZip){$('#result').innerHTML='<div class="warn">ZIP 도구를 불러오지 못했어요. 인터넷 연결을 확인하세요.</div>';return}
@@ -765,7 +780,9 @@ function viewDelete(){
    <p class="note">체크한 파일을 PC에서 바로 지워요. 휴지통으로 가지 않고 되돌릴 수 없어요. 찾은 뒤에 내용이 바뀐 파일은 지우지 않아요.</p>
    ${can.length?`<div class="scroll" style="max-height:40vh"><table><tbody>${can.map(f=>`<tr><td><input type="checkbox" data-dsel="${esc(f.id)}"${dskip.has(f.id)?'':' checked'} aria-label="지울 파일로 선택"></td><td>${esc(f.name)}<div class="path">${esc(f.path)}</div>${hitLine(f)}</td><td class="num">${fmt(f.size)}</td></tr>`).join('')}</tbody></table></div>
    <div class="row" style="margin-top:10px"><span style="width:12em"><input type="text" id="delOk" placeholder="'삭제' 입력" autocomplete="off"></span><button class="b" id="delFiles" disabled style="border-color:var(--del);color:var(--del)">${pick.length}개 영구 삭제</button></div>`:''}
-   ${cant.length?`<p class="note">${cant.length}개는 이 앱에서 지울 수 없어요(폴더를 크롬·엣지의 '폴더 추가'로 열어야 지울 수 있어요). 아래 목록을 보고 Shift+Delete로 직접 지우세요.</p><details><summary class="note">직접 지울 목록</summary><div class="scroll" style="max-height:30vh"><table><tbody>${cant.map(f=>`<tr><td>${esc(f.name)}<div class="path">${esc(f.path)}</div></td><td class="num">${fmt(f.size)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+   ${cant.filter(f=>f.kind).length?`<p class="note">바탕화면·문서·다운로드에 있는 ${cant.filter(f=>f.kind).length}개는 브라우저가 직접 지우지 못하게 막혀 있어요. 아래 ② 스크립트가 크기·수정 시각을 확인하고 지워요(체크 해제한 파일은 빼요).</p>`:''}
+   ${cant.filter(f=>!f.kind).length?`<p class="note">${cant.filter(f=>!f.kind).length}개는 이 앱에서 지울 수 없어요. 아래 목록을 보고 Shift+Delete로 직접 지우세요.</p>`:''}
+   ${cant.length?`<details><summary class="note">목록 보기</summary><div class="scroll" style="max-height:30vh"><table><tbody>${cant.map(f=>`<tr><td>${f.kind?`<input type="checkbox" data-dsel="${esc(f.id)}"${dskip.has(f.id)?'':' checked'} aria-label="스크립트로 지울 파일로 선택">`:''}</td><td>${esc(f.name)}<div class="path">${esc(f.path)}</div></td><td class="num">${fmt(f.size)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
    ${!del.length?'<p class="note">\'파기할 것\'이 없어요.</p>':''}
    <div id="delResult">${delMsg}</div></div>
 
@@ -777,7 +794,7 @@ function viewDelete(){
     <label class="note">빈 공간 덮어쓸 드라이브 <span style="display:inline-block;width:4em"><input type="text" id="wdrive" maxlength="1" value="${esc(wopt.wipeDrive||'D')}"></span></label>
    </div>
    <div class="row" style="margin-top:10px"><button class="b p" id="getWipe"${window.WIPE?'':' disabled'}>스크립트 받기 (PC흔적지우기.ps1)</button></div>
-   <p class="note">실행: 받은 파일을 오른쪽 클릭 › <b>PowerShell에서 실행</b>. 이 브라우저도 닫아야 브라우저 기록을 지울 수 있어요. 학교 보안 정책으로 막혀 있으면 정보 담당 선생님께 아래 내용을 보여 주세요. 지금 로그인한 계정의 흔적만 지우고, 문서·바탕화면 파일은 건드리지 않아요.</p>
+   <p class="note">실행: 받은 파일을 오른쪽 클릭 › <b>PowerShell에서 실행</b>. 이 브라우저도 닫아야 브라우저 기록을 지울 수 있어요. 학교 보안 정책으로 막혀 있으면 정보 담당 선생님께 아래 내용을 보여 주세요. 지금 로그인한 계정의 흔적만 지우고, 문서·바탕화면 파일은 위 ①에서 체크한 개인정보 파일만 지워요.</p>
    ${window.WIPE?`<details><summary class="note">스크립트 내용 미리 보기</summary><pre class="code">${esc(WIPE.script(wopt))}</pre></details>`:''}
   </div>
 
@@ -814,8 +831,10 @@ async function deleteDel(){
     (fail.length?`<div class="warn">${fail.length}개는 지우지 않았어요.<div class="path">${fail.slice(0,30).map(([f,w])=>esc(f.path)+' — '+w).join('<br>')}</div></div>`:'');
   render();
 }
+// 브라우저로 지울 수 없는 바탕화면·문서·다운로드의 개인정보 파일: 스크립트가 크기·수정 시각을 확인하고 지운다
+const scriptFiles=()=>files.filter(f=>f.bucket==='del'&&!f.dir&&f.kind&&!dskip.has(f.id)).map(f=>({kind:f.kind,rel:f.path.split('/').slice(1).join('\\'),size:f.size,mtime:f.mtime}));
 function getWipe(){
-  const txt=WIPE.script(Object.assign({},wopt,{date:day(Date.now())}));
+  const txt=WIPE.script(Object.assign({},wopt,{date:day(Date.now()),files:scriptFiles()}));
   save(new Blob(['\ufeff'+txt],{type:'text/plain'}),'PC흔적지우기.ps1');
 }
 

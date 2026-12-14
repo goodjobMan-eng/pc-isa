@@ -27,6 +27,8 @@
     const usb = String(o.usb || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1);
     const wipeDrive = String(o.wipeDrive || 'D').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1) || 'D';
     const flag = k => (o[k] ? '$true' : '$false');
+    const pii = (o.files || []).filter(f => /^(desktop|documents|downloads)$/.test(f.kind) && f.rel && Number.isFinite(+f.size) && Number.isFinite(+f.mtime))
+      .map(f => ({ kind: f.kind, rel: String(f.rel).replace(/\//g, '\\'), size: Math.floor(+f.size), mtime: Math.floor(+f.mtime) }));
     const L = [];
     L.push(
       '# PC 이사 도우미 - 남은 흔적 지우기',
@@ -40,6 +42,10 @@
       '  Cred = ' + flag('cred') + '; Recycle = ' + flag('recycle') + '; Wipe = ' + flag('wipe'),
       '  Usb = ' + q(usb) + '; WipeDrive = ' + q(wipeDrive),
       '}',
+      '# 앱에서 개인정보가 보인다고 고른 파일 (바탕화면·문서·다운로드). 크기·수정 시각이 그대로일 때만 지운다',
+      '$PiiFiles = @(',
+      ...pii.map((f, i) => '  @{ K = ' + q(f.kind) + '; R = ' + q(f.rel) + '; S = ' + f.size + '; T = ' + f.mtime + ' }' + (i < pii.length - 1 ? ',' : '')),
+      ')',
       String.raw`
 $ErrorActionPreference = 'Continue'
 $Home_ = $env:USERPROFILE; $Local = $env:LOCALAPPDATA; $Roam = $env:APPDATA
@@ -105,6 +111,28 @@ Say ''
 Say ' 찾은 것을 하나씩 묻지 않고 모두 지울 목록에 넣을 수 있어요.'
 Say ' (인증서와 빈 공간 덮어쓰기는 따로 물어보고, 지우기 전에 목록을 한 번 더 보여 드려요)'
 $AutoYes = Ask '모두 넣을까요? N이면 하나씩 물어봐요.'
+
+# ---------- 0. 개인정보 파일 ----------
+if ($PiiFiles.Count) {
+  Say ''; Say '--- 0. 개인정보가 보인 파일 (PC 이사 도우미에서 고른 것) ---' 'Cyan'
+  $dl = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction SilentlyContinue).'{374DE290-123F-4565-9164-39C4925E467B}'
+  if ($dl) { $dl = [Environment]::ExpandEnvironmentVariables($dl) } else { $dl = Join-Path $Home_ 'Downloads' }
+  $Bases = @{ desktop = [Environment]::GetFolderPath('Desktop'); documents = $Docs; downloads = $dl }
+  $ready = @(); $odd = @()
+  foreach ($x in $PiiFiles) {
+    $p = Join-Path $Bases[$x.K] $x.R
+    $it = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+    if (-not $it -or $it.PSIsContainer) { $odd += "    못 찾음: $p"; continue }
+    $ms = ([DateTimeOffset]$it.LastWriteTimeUtc).ToUnixTimeMilliseconds()
+    if ($it.Length -ne $x.S -or [math]::Abs($ms - $x.T) -gt 2000) { $odd += "    찾은 뒤에 바뀜(지우지 않음): $p"; continue }
+    $ready += $p
+  }
+  $ready | ForEach-Object { Say "    $_" 'DarkGray' }
+  if ($odd.Count) { Say '  아래 파일은 지우지 않아요. 직접 확인하세요.' 'Yellow'; $odd | ForEach-Object { Say $_ 'DarkGray' } }
+  if ($ready.Count -and ($AutoYes -or (Ask ("  위 개인정보 파일 {0}개를 지울까요?" -f $ready.Count)))) {
+    foreach ($p in $ready) { [void]$Plan.Add([pscustomobject]@{ Label = '개인정보 파일 ' + (Split-Path $p -Leaf); Path = $p; Kind = 'file' }) }
+  }
+}
 
 # ---------- 1. 인증서 ----------
 if ($Opt.Cert) {
