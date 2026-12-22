@@ -128,19 +128,19 @@
     ['환경·생태교육', '과학부', ['환경교육', '생태', '기후']],
     ['진로교육', '진로상담부', ['진로교육', '진로체험', '진로']],
     ['정보·SW·AI교육', '정보부', ['정보교육', 'sw', '소프트웨어', 'ai교육', '인공지능', '코딩', '디지털']],
-    ['과학·발명·영재교육', '과학부', ['과학교육', '발명', '영재', '과학의날', '탐구대회']],
-    ['체육교육·스포츠클럽', '체육부', ['스포츠클럽', '체육교육', 'paps', '팝스', '건강체력', '생존수영', '수영교육', '체육']],
-    ['문화예술교육', '교육연구부', ['문화예술', '예술교육', '예술강사', '오케스트라', '합창']],
+    ['과학·발명·영재교육', '과학부', ['과학교육', '발명', '영재', '과학의날', '탐구대회', '과학실', '과학행사']],
+    ['체육교육·스포츠클럽', '체육부', ['스포츠클럽', '체육교육', 'paps', '팝스', '건강체력', '생존수영', '수영교육', '체육행사']],
+    ['문화예술교육', '교육연구부', ['문화예술', '예술교육', '예술강사', '오케스트라', '합창', '음악회', '미술관']],
     ['기초학력', '교육연구부', ['기초학력', '두드림', '학습지원', '한글교육', '보정']],
-    ['학생자치', '생활인권부', ['학생자치', '전교어린이회', '학생회', '어린이회']],
+    ['학생자치', '생활인권부', ['학생자치', '전교어린이회', '학생회', '어린이회', '다모임', '선거', '임원선거', '회장선거', '임원선출', '전교회장', '부회장', '선거관리', '투표', '후보', '공약', '당선', '선거공보']],
     ['동아리', '교육연구부', ['동아리']],
     ['특수교육', '특수교육부', ['특수교육', '통합교육', '개별화', '특수학급', 'iep', '장애이해']],
-    ['영어·외국어교육', '교육연구부', ['영어', '원어민', '외국어']],
+    ['영어·외국어교육', '교육연구부', ['원어민', '외국어', '영어교육', '영어캠프', '영어체험', '영어마을']],
     ['교육과정 편성·운영', '교무기획부', ['교육과정', '시간표', '학교자율시간', '창의적체험', '창체', '진도표', '시수', '학사일정', '학교교육계획']],
-    ['학생평가·성적', '교무기획부', ['학생평가', '수행평가', '지필', '성취도평가', '진단평가', '평가계획', '평가결과', '통지표', '성취기준', '성적']],
+    ['학생평가·성적', '교육연구부', ['학생평가', '수행평가', '지필', '성취도평가', '진단평가', '평가계획', '평가결과', '통지표', '성취기준', '성적']],
     ['수업공개·장학·연수', '교육연구부', ['장학', '수업공개', '교원연수', '교직원연수', '학습공동체', '전학공', '연수', '공개수업', '수업나눔', '컨설팅', '교원능력개발']],
     ['현장체험·수련활동', '교무기획부', ['현장체험', '체험학습', '수련활동', '수학여행', '숙박형', '수련회']],
-    ['학교행사(입학·졸업·운동회)', '교무기획부', ['입학식', '졸업식', '졸업', '운동회', '학예회', '축제', '입학', '기념식', '행사']],
+    ['학교행사(입학·졸업·운동회)', '교무기획부', ['입학식', '졸업식', '졸업', '운동회', '체육대회', '학예회', '축제', '입학', '기념식', '행사']],
     ['방과후·늘봄 기획', '방과후부', ['방과후', '늘봄', '돌봄']],
     ['학생맞춤통합지원', '교육복지부', ['학생맞춤형통합지원', '맞춤통합지원', '학맞통']],
     ['교육복지', '교육복지부', ['교육복지', '복지', '장학금', '교육급여', '저소득']],
@@ -158,7 +158,7 @@
     ['건강기록부·NEIS건강', '보건실', ['건강기록부', '건강기록']],
     ['환경위생(공기질·수질·정수기)', '보건실', ['공기질', '미세먼지', '수질', '정수기', '먹는물', '환경위생']],
     ['안전공제회', '생활인권부', ['공제회', '안전공제']],
-    ['법정 안전점검·소방훈련', '생활인권부', ['안전점검', '소방', '민방위', '재난대비', '대피훈련', '화재']],
+    ['법정 안전점검·소방훈련', '생활인권부', ['안전점검', '소방', '민방위', '재난대비', '대피훈련', '화재', '비상대피', '대피로', '대피', '피난', '비상구', '재난훈련', '지진', '소화기', '안전훈련', '재난대응', '비상연락망']],
     ['CCTV', '정보부', ['cctv', '씨씨티비', '영상정보']],
     ['교과서', '교무기획부', ['교과서', '교과용도서']],
     ['도서 구입·등록·폐기', '도서관', ['도서구입', '도서구매', '도서선정', '도서등록', '도서정리', '도서폐기', 'dls', '독서로']],
@@ -169,8 +169,8 @@
     ['개인정보·정보보안', '정보부', ['개인정보', '정보보안', '보안점검', '정보보호']],
     ['기자재·전산기기 관리', '정보부', ['기자재', '전산', '태블릿', '크롬북', '스마트기기']],
     ['홈페이지·홍보', '정보부', ['홈페이지', '홍보', '보도자료', 'sns']],
-    ['학교운영위원회', '교무기획부', ['학교운영위원회', '학운위']],
-    ['학부모회 운영', '교무기획부', ['학부모회']],
+    ['학교운영위원회', '교무기획부', ['학교운영위원회', '학운위', '운영위원회', '운영위원', '선출관리위원회', '선출관리', '학부모위원', '교원위원', '지역위원', '위원선출', '위원선거']],
+    ['학부모회 운영', '교무기획부', ['학부모회', '학부모총회', '학부모회장', '녹색어머니', '학부모폴리스']],
     ['공문·문서', '교무기획부', ['공문', '문서접수', '문서관리', '기록물']],
     ['예산·품의·회계', '행정실', ['예산', '품의', '에듀파인', '정산', '결산', '회계', '지출', '견적']],
     ['물품·시설 관리', '행정실', ['물품', '시설', '비품', '자산', '교구']],
@@ -179,7 +179,9 @@
     ['인사·복무', '교무기획부', ['복무', '출장', '연가', '성과급', '근무상황', '호봉', '전보', '인사자문', '교원인사']],
     ['가정통신문', '교무기획부', ['가정통신문', '통신문', '안내장', '동의서', '회신서']],
     ['학급운영', '학년부', ['학급', '명렬', '자리배치', '청소당번', '1인1역', '알림장', '학급경영', '생일']],
-    ['수업자료', '학년부', ['수업', '학습지', '활동지', '지도안', '교수학습', '단원', '차시', '국어', '수학', '사회', '도덕', '음악', '미술', '실과', '받아쓰기', '프로젝트', '놀이']]
+    // 시험지·평가지는 수업자료와 따로 모은다 (평가 계획·결과 같은 업무 문서는 '학생평가·성적')
+    ['시험지', '학년부', ['단원평가', '시험지', '형성평가', '문제지', '답안지', '정답지', '쪽지시험', '학력평가', '평가지', '서술형평가', '기출', '시험문제', '수행평가지', '평가도구', '평가문항', '채점기준', '루브릭']],
+    ['수업자료', '학년부', ['수업', '학습지', '활동지', '지도안', '교수학습', '차시', '국어', '수학', '사회', '과학', '영어', '도덕', '음악', '미술', '체육', '실과', '창체', '통합교과', '바른생활', '슬기로운생활', '즐거운생활', '받아쓰기', '프로젝트', '놀이']]
   ];
   // 폴더 이름에 부서가 보이면 그걸 먼저 쓴다
   const DEPT_RE = /((?:교무|기획|교무기획|교육과정|연구|교육연구|혁신|생활|인권|생활인권|생활지도|안전|인성|정보|정보과학|과학|체육|체육건강|보건|방과후|돌봄|늘봄|진로|상담|진로상담|교육복지|복지|학년)[가-힣]{0,4}부)|행정실|교무실|보건실|급식실|상담실/;
@@ -191,6 +193,152 @@
     '과학부', '과학정보부', '체육부', '체육건강부', '방과후부', '늘봄지원실', '돌봄교실', '진로상담부', '진로진학부', '교육복지부',
     '특수교육부', '보건실', '급식실', '도서관', '상담실', '학년부', '1학년', '2학년', '3학년', '4학년', '5학년', '6학년', '행정실'];
   const TASK_DEPT = Object.fromEntries(TASKS.map(t => [t[0], t[1]]));
+
+  // ---------- 업무 안의 작은 묶음 (예: 학생자치/선거) ----------
+  const SUBTOPICS = {
+    '학생자치': [['선거', ['선거', '투표', '후보', '공약', '당선', '임원선출', '개표']]],
+    '현장체험·수련활동': [['수학여행', ['수학여행']], ['수련활동', ['수련활동', '수련회', '수련원', '야영']], ['교외체험학습', ['교외체험', '학교장허가', '가정체험']], ['숙박형', ['숙박형', '숙박']]],
+    '학교운영위원회': [['위원 선출', ['선출관리', '위원선출', '위원선거', '선출', '선거', '투표', '후보']]],
+    '체육교육·스포츠클럽': [['생존수영', ['생존수영', '수영교육', '수영']], ['스포츠클럽', ['스포츠클럽']], ['PAPS', ['paps', '팝스', '건강체력']]],
+    '학교행사(입학·졸업·운동회)': [['입학식', ['입학식', '입학']], ['졸업식', ['졸업식', '졸업']], ['운동회', ['운동회', '체육대회']], ['학예회', ['학예회', '발표회', '축제']]],
+  };
+  function subOf(task, name, text) {
+    const L = SUBTOPICS[task];
+    if (!L) return '';
+    const n = String(name || '').normalize('NFC').toLowerCase().replace(/\s+/g, '');
+    const t = text ? String(text).slice(0, 5000).normalize('NFC').toLowerCase().replace(/\s+/g, '') : '';
+    for (const [sub, ws] of L) if (ws.some(w => n.includes(w)) || ws.filter(w => t.includes(w)).length >= 2) return sub;
+    return '';
+  }
+
+  // ---------- 교과 찾기 (수업자료·시험지를 교과별로) ----------
+  const SUBJECTS = [
+    ['국어', ['국어', '받아쓰기', '맞춤법', '독해', '띄어쓰기', '문법']],
+    ['수학', ['수학', '연산', '분수', '곱셈', '나눗셈', '도형', '구구단']],
+    ['사회', ['사회', '역사', '지리']],
+    ['과학', ['과학', '실험']],
+    ['영어', ['영어', 'english', '파닉스', '알파벳']],
+    ['도덕', ['도덕']],
+    ['음악', ['음악', '리코더', '계이름']],
+    ['미술', ['미술']],
+    ['체육', ['체육']],
+    ['실과', ['실과']],
+    ['창체', ['창체', '창의적체험']],
+    ['통합교과', ['통합교과', '바른생활', '슬기로운생활', '즐거운생활']]
+  ];
+  /* 이름 → 폴더 → 내용 순서로 교과를 찾는다. 이름·폴더에서는 가장 앞에 나온 교과, 내용에서는 세 번 넘게 나온 것 중 가장 많은 교과 */
+  function subjectOf(name, path, text) {
+    const first = str => {
+      let best = null, at = Infinity;
+      for (const [sj, ws] of SUBJECTS) for (const w of ws) { const k = str.indexOf(w); if (k >= 0 && k < at) { at = k; best = sj } }
+      return best;
+    };
+    const n = String(name || '').normalize('NFC').toLowerCase().replace(/\s+/g, '');
+    const hit = first(n);
+    if (hit) return hit;
+    const folders = String(path || '').normalize('NFC').toLowerCase().replace(/\s+/g, '').split('/').slice(0, -1);
+    for (let i = folders.length - 1; i >= 0; i--) { const h = first(folders[i]); if (h) return h }
+    if (text) {
+      const t = String(text).slice(0, 8000).normalize('NFC').toLowerCase().replace(/\s+/g, '');
+      let best = null, bc = 3;
+      for (const [sj, ws] of SUBJECTS) { let c = 0; for (const w of ws) c += t.split(w).length - 1; if (c > bc) { bc = c; best = sj } }
+      if (best) return best;
+    }
+    return '교과 모름';
+  }
+
+  // ---------- 업무분장표 읽기 ----------
+  /* 분장표 글자에서 '부서 칸'을 만나면 그 뒤에 나오는 업무 문구를 그 부서의 일로 센다.
+     칸·문단·줄·쉼표 하나하나를 한 덩어리로 보고, 덩어리의 첫 낱말이 부서 이름(○○부, 행정실 등, N학년)이면 지금 부서를 바꾼다.
+     업무는 유형 낱말로 찾는데, 긴 낱말이 먼저 자리를 차지한다('학교폭력예방교육' 안의 '학교폭력'은 다시 세지 않음).
+     반환: { map: {업무: 부서}, depts: [부서…], hits: 센 횟수 } — 사람 이름 같은 다른 내용은 쓰지도 남기지도 않는다 */
+  const DEPT_NOT = new Set(['교육부', '일부', '내부', '외부', '전부', '세부', '본부', '간부', '각부', '상부', '하부', '담당부', '학부', '해당부', '소속부', '주관부', '전담부', '협조부', '관련부', '행정안전부', '보건복지부', '여성가족부', '학생부', '생기부', '장부', '대장부', '교육기부', '거부', '등교거부', '등록부', '기록부']);
+  // 운동부·방송부 같은 학생 동아리, ○○기록부 같은 서류는 부서가 아니다
+  const CLUB = /(축구|야구|농구|배구|육상|유도|태권도|씨름|수영|탁구|배드민턴|핸드볼|피구|줄넘기|체조|운동|방송|도서|합창|관현악|오케스트라|밴드|댄스|기자|미술|과학|발명|로봇|영재)부$|기록부$|대장부$|기부$|명부$|배부$|분부$/;
+  // 교무실·상담실·위클래스는 '특별실 관리' 칸에 자주 나오는 방 이름이라 부서로 보지 않는다
+  const ROOM_DEPT = /^(행정실|보건실|급식실)$/;
+  const OWN_TASKS = new Set(['수업자료', '시험지', '학급운영', '가정통신문']);
+  const ROLE = /^(부장|교사|교감|교장|담당|담당자|총괄|관리|관리자|통할|실무사|교무실무사|행정사|교무행정사|지원사|수석|수석교사|보건교사|영양교사|사서|사서교사|상담교사|전문상담교사|기간제|강사|비고|순|구분|직|직위|학반|성명|교사명|소속|담임|전담|계|부|부서|부서명|업무|업무명|업무내용|세부업무|내용|특별실|업무분장|분야|교과전담|교과|특수|영양|보건|학교장|교원장|관리|비교과|업무내용)$/;
+  const DEPT_STEM = /^(교무|교육|연구|생활|학생|과학|정보|체육|진로|문화|예술|예체능|인성|안전|미래|기초|특수|방과후|늘봄|돌봄|복지|혁신|수업|학력|통합|유치원|행정|기획|창의|에듀|디지털|보건|상담|학교|인권|민주|자치|급식|평가|글로벌|국제|독서|환경|생태|행복|꿈|마을|지역|공동체|협력|나눔|배움|teach)/;
+  const isDept = w => w.length >= 3 && w.length <= 10 && /^[가-힣]+부$/.test(w) && !DEPT_NOT.has(w) && !CLUB.test(w) && !/^[1-6]?학년부$/.test(w);
+  function parseBunjang(text) {
+    const words = [];
+    for (const [task, , ws] of TASKS) if (!OWN_TASKS.has(task)) for (const w of ws) words.push([w, task]);
+    words.sort((a, b) => b[0].length - a[0].length);
+    const tasksIn = line => {
+      const used = new Uint8Array(line.length), got = new Set();
+      for (const [w, task] of words) {
+        let k = line.indexOf(w);
+        while (k >= 0) {
+          let free = false;
+          for (let i = k; i < k + w.length; i++) if (!used[i]) { free = true; break }
+          if (free) { for (let i = k; i < k + w.length; i++) used[i] = 1; got.add(task) }
+          k = line.indexOf(w, k + w.length);
+        }
+      }
+      return got;
+    };
+    // 칸 나누기: 줄(한글·엑셀 칸)과, PDF에서 칸 사이에 생기는 넓은 띄어쓰기
+    const cells = String(text || '').normalize('NFC').replace(/[‣•◦▪■□◆◇○●※]|[①-⑳㉑-㉟]/g, ' ').split(/\r?\n|\t| {3,}/).map(c => c.trim()).filter(Boolean);
+    // 1) 칸마다 부서·업무명·내용 가리기. 이름·직위·학반·숫자 칸은 보지 않는다
+    const items = [];
+    let frag = [];
+    const flushFrag = () => { frag = [] };
+    let prevW = '';
+    for (const c of cells) {
+      const w = c.replace(/\s+/g, '');
+      // 학년부장 칸(1학년부장, '6학년' 다음 '부장')부터는 학년 업무라 앞 부서에 넣지 않는다
+      const gradeHead = /^[1-6]학년부(장)?$/.test(w) || (w === '부장' && /^[1-6]학년$/.test(prevW));
+      prevW = w;
+      if (gradeHead) { items.push({ grade: true }); frag = []; continue }
+      // 세로로 한 글자씩 쓴 부서(교/무/기/획/부, 교무/기획/부)는 이어 붙인다
+      if (/^[가-힣]{1,3}$/.test(w)) {
+        frag.push(w); if (frag.length > 8) frag.shift();
+        let found = false;
+        // 앞 칸(학년·영어 같은 다른 칸)까지 붙지 않게, 흔한 부서 첫머리로 시작하는 가장 긴 것을 고른다
+        for (let k = 0; k < frag.length; k++) { const t = frag.slice(k).join(''); if (t.length > w.length && (isDept(t) || ROOM_DEPT.test(t)) && DEPT_STEM.test(t)) { items.push({ dept: t }); frag = []; found = true; break } }
+        if (!found && (isDept(w) || ROOM_DEPT.test(w))) { items.push({ dept: w }); frag = []; found = true }
+        if (!found && w.length >= 2 && !ROLE.test(w) && !nameLike(w)) items.push({ label: w });
+        continue;
+      }
+      flushFrag();
+      const head = w.replace(/[()\[\]0-9.,:：]+$/g, '');
+      const bj = w.match(/\(?([가-힣]{2,8})부장\)?/);
+      if (isDept(head) || ROOM_DEPT.test(head)) { items.push({ dept: head }); continue }
+      if (bj && !/학년$/.test(bj[1]) && isDept(bj[1] + '부')) { items.push({ dept: bj[1] + '부' }); if (w.length <= bj[0].length + 2) continue }
+      if (/^[\d\s.,\-~()\/·:]+$/.test(c) || /^[○0oO]{2,4}$/i.test(w) || ROLE.test(w) || /^[1-6]-\d+$/.test(w) || /^\(?[\d,]+\)?$/.test(w)) continue;
+      if (nameLike(w) || /^[○0O]{3}/.test(w)) continue;
+      const long = w.length > 14 || /[,，\/、]/.test(c);
+      if (!long && w.length >= 2) { if (!/^[가-힣A-Za-z]/.test(w)) continue; items.push({ label: w.replace(/[\dⅠⅡⅢⅣ\-]+$/, '') || w }); continue }
+      items.push({ content: w.toLowerCase() });
+    }
+    // 2) 부서가 둘 넘게 보이면 부서로, 아니면 업무명(학교가 쓰는 업무 이름)으로 묶는다
+    const deptSet = new Set(items.filter(x => x.dept && /부$/.test(x.dept)).map(x => x.dept));
+    const byDept = deptSet.size >= 2;
+    const count = {}, units = new Set();
+    let cur = null, label = null, hits = 0;
+    const add = (task, u) => { ((count[task] = count[task] || {})[u] = (count[task][u] || 0) + 1); hits++; units.add(u) };
+    for (const it of items) {
+      if (it.dept) { cur = it.dept; continue }
+      if (it.grade) { if (byDept) cur = null; continue }
+      if (it.label) {
+        label = it.label;
+        const lt = tasksIn(it.label.toLowerCase());
+        const u = byDept ? cur : label;
+        if (u) for (const t of lt) add(t, u);
+        continue;
+      }
+      const u = byDept ? cur : label;
+      if (!u) continue;
+      // 업무명 칸이 학년이면(1학년 등) 그 칸은 학년 업무 묶음이라 건너뛴다
+      if (!byDept && /^[1-6]학년$/.test(u)) continue;
+      for (const t of tasksIn(it.content)) add(t, u);
+    }
+    const map = {};
+    for (const [task, c] of Object.entries(count)) map[task] = Object.entries(c).sort((a, b) => b[1] - a[1])[0][0];
+    const used = [...new Set(Object.values(map))];
+    return { map: byDept ? map : {}, depts: byDept ? used : [], by: byDept ? 'dept' : 'label', hits };
+  }
 
   // ---------- 공문 읽기 ----------
   // 공문 끝의 "시행 처리과명-일련번호 (시행일)" 줄. 교육청마다 과 이름은 달라도 핵심 낱말은 같다
@@ -271,6 +419,9 @@
     const bonus = {};
     if (gm) { if (gm.task) bonus[gm.task] = 3; else bonus['공문·문서'] = 1.5 }
     let best = null, bestScore = 0;
+    // 파일 이름(또는 공문 제목)에서 업무 낱말이 하나라도 보이면, 내용으로만 맞은 업무는 고르지 않는다
+    // (예: '안전점검의날 체크리스트'인데 내용에 도서실·과학실 같은 장소가 많이 나와도 안전 업무)
+    const nameHit = list.some(([, , words]) => words.some(w => n.includes(w) || (ti && ti.includes(w))));
     list.forEach(([task, dept, words], i) => {
       let base = 0, tx = 0;
       for (const w of words) {
@@ -280,10 +431,18 @@
       }
       const bn = bonus[task] || 0;
       if (!base && !bn && tx < 1.2) return;
+      if (nameHit && !base && !bn) return;
       const sc = base + bn + tx - i * 0.001; // 같은 점수면 앞쪽(더 구체적인) 업무
       if (sc > bestScore) { bestScore = sc; best = { task, from: base ? (words.some(w => n.includes(w)) ? 'name' : ti && words.some(w => ti.includes(w)) ? 'gongmun' : 'name') : bn ? 'gongmun' : 'content' } }
     });
-    const task = best ? best.task : '기타';
+    let task = best ? best.task : '기타';
+    // 이름에 시험지 낱말이 있으면 시험지(단, 계획·결과·분석 같은 업무 문서는 그대로)
+    const EXAM = TASKS.find(x => x[0] === '시험지')[2];
+    const planDoc = /계획|결과|분석|안내|통계|협의/.test(n);
+    if (EXAM.some(w => n.includes(w)) && !planDoc) task = '시험지';
+    else if (task === '시험지' && planDoc) task = '학생평가·성적';
+    // 업무를 못 정했어도 이름에 교과가 보이면 수업자료
+    else if (task === '기타' && subjectOf(name, '', '') !== '교과 모름') task = '수업자료';
     const d = resolveDept(path, name, task, deptMap);
     return { dept: d.dept, deptFrom: d.from, task, from: best ? best.from : '', gongmun: gm };
   }
@@ -380,7 +539,7 @@
     });
   }
 
-  const api = { tokens, topWords, maskNames, cleanTitle, nameLike, STOP, parseGongmun, resolveDept, DEPT_NAMES, TASK_DEPT, stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
+  const api = { subOf, SUBTOPICS, parseBunjang, subjectOf, SUBJECTS, tokens, topWords, maskNames, cleanTitle, nameLike, STOP, parseGongmun, resolveDept, DEPT_NAMES, TASK_DEPT, stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORG = api;
 })(typeof window !== 'undefined' ? window : globalThis);
