@@ -113,7 +113,7 @@ button.big.done{border-color:var(--take);color:var(--take)}
 </head>
 <body>
 <div class="band"><div class="wrap">
-  <h1>PC 이사 도우미 <small style="font-size:13px;font-weight:400;opacity:.7">버전 12.22-10</small></h1>
+  <h1>PC 이사 도우미 <small style="font-size:13px;font-weight:400;opacity:.7">버전 12.22-11</small></h1>
   <p class="lead">학년말 교실 PC를 비우기 전에, 버튼 네 개로 정리 → 백업 → 지우기까지 끝냅니다.</p>
   <span class="safe">파일은 이 PC 밖으로 나가지 않아요. 브라우저 안에서만 읽습니다.</span>
   <div class="modes" id="modes"></div>
@@ -377,7 +377,11 @@ function destDir(f){
   if(f.task===CURR)return '교육과정/교육과정 계획/'+ORG.clean(ORG.period(f.date,'year'));
   if(f.task==='수업자료'||f.task==='시험지')return '교육과정/'+f.task+'/'+ORG.clean(ORG.subjectOf(f.name,f.path,f.ctext))+'/'+ORG.clean(ORG.period(f.date,'year'));
   if(unreadDoc(f)){const d=f.path.split('/').slice(0,-1).map(x=>ORG.clean(x)).join('/');return UNREAD_DIR+(d?'/'+d:'')}
-  return ORG.folderOf(f,opt.unit,opt.order.split(','));
+  // 업무 안의 작은 묶음이 있으면 업무 폴더 밑에 한 단계 더 (예: 학생자치/선거/2025학년도)
+  const sub=ORG.subOf(f.task,f.name,f.ctext);
+  const ord=opt.order.split(','),parts=ORG.folderOf(f,opt.unit,ord).split('/');
+  if(sub)parts[ord.indexOf('task')]+='/'+ORG.clean(sub);
+  return parts.join('/');
 }
 const UNREAD_TXT='이 폴더의 문서는 이름으로도 내용으로도 업무를 정하지 못했고, 내용을 읽지 못한 파일입니다(옛 한글 형식, 배포용, 암호 문서 등).\r\n한글에서 열어 [다른 이름으로 저장 > 파일 형식 HWPX]로 저장하거나, 한컴의 HWPX 변환기로 이 폴더를 한꺼번에 바꾼 뒤\r\nPC 이사 도우미에 이 폴더를 다시 넣으면 내용으로 분류됩니다.\r\n\r\nHWPX 변환기 받는 곳: 한컴 다운로드센터 > 추가기능\r\n'+HWPX_URL+'\r\n(학교 PC에 설치해도 되는지 정보 담당 선생님께 먼저 확인하세요. 배포용·암호 문서는 바뀌지 않을 수 있어요.)\r\n';
 async function writeUnreadNote(top,list){

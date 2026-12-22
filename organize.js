@@ -132,7 +132,7 @@
     ['체육교육·스포츠클럽', '체육부', ['스포츠클럽', '체육교육', 'paps', '팝스', '건강체력', '생존수영', '수영교육', '체육행사']],
     ['문화예술교육', '교육연구부', ['문화예술', '예술교육', '예술강사', '오케스트라', '합창', '음악회', '미술관']],
     ['기초학력', '교육연구부', ['기초학력', '두드림', '학습지원', '한글교육', '보정']],
-    ['학생자치', '생활인권부', ['학생자치', '전교어린이회', '학생회', '어린이회']],
+    ['학생자치', '생활인권부', ['학생자치', '전교어린이회', '학생회', '어린이회', '다모임', '선거', '임원선거', '회장선거', '임원선출', '전교회장', '부회장', '선거관리', '투표', '후보', '공약', '당선', '선거공보']],
     ['동아리', '교육연구부', ['동아리']],
     ['특수교육', '특수교육부', ['특수교육', '통합교육', '개별화', '특수학급', 'iep', '장애이해']],
     ['영어·외국어교육', '교육연구부', ['원어민', '외국어', '영어교육', '영어캠프', '영어체험', '영어마을']],
@@ -193,6 +193,19 @@
     '과학부', '과학정보부', '체육부', '체육건강부', '방과후부', '늘봄지원실', '돌봄교실', '진로상담부', '진로진학부', '교육복지부',
     '특수교육부', '보건실', '급식실', '도서관', '상담실', '학년부', '1학년', '2학년', '3학년', '4학년', '5학년', '6학년', '행정실'];
   const TASK_DEPT = Object.fromEntries(TASKS.map(t => [t[0], t[1]]));
+
+  // ---------- 업무 안의 작은 묶음 (예: 학생자치/선거) ----------
+  const SUBTOPICS = {
+    '학생자치': [['선거', ['선거', '투표', '후보', '공약', '당선', '임원선출', '개표']]],
+  };
+  function subOf(task, name, text) {
+    const L = SUBTOPICS[task];
+    if (!L) return '';
+    const n = String(name || '').normalize('NFC').toLowerCase().replace(/\s+/g, '');
+    const t = text ? String(text).slice(0, 5000).normalize('NFC').toLowerCase().replace(/\s+/g, '') : '';
+    for (const [sub, ws] of L) if (ws.some(w => n.includes(w)) || ws.filter(w => t.includes(w)).length >= 2) return sub;
+    return '';
+  }
 
   // ---------- 교과 찾기 (수업자료·시험지를 교과별로) ----------
   const SUBJECTS = [
@@ -518,7 +531,7 @@
     });
   }
 
-  const api = { parseBunjang, subjectOf, SUBJECTS, tokens, topWords, maskNames, cleanTitle, nameLike, STOP, parseGongmun, resolveDept, DEPT_NAMES, TASK_DEPT, stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
+  const api = { subOf, SUBTOPICS, parseBunjang, subjectOf, SUBJECTS, tokens, topWords, maskNames, cleanTitle, nameLike, STOP, parseGongmun, resolveDept, DEPT_NAMES, TASK_DEPT, stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORG = api;
 })(typeof window !== 'undefined' ? window : globalThis);
