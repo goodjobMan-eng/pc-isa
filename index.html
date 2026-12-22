@@ -113,7 +113,7 @@ button.big.done{border-color:var(--take);color:var(--take)}
 </head>
 <body>
 <div class="band"><div class="wrap">
-  <h1>PC 이사 도우미 <small style="font-size:13px;font-weight:400;opacity:.7">버전 12.22-4</small></h1>
+  <h1>PC 이사 도우미 <small style="font-size:13px;font-weight:400;opacity:.7">버전 12.22-5</small></h1>
   <p class="lead">학년말 교실 PC를 비우기 전에, 버튼 네 개로 정리 → 백업 → 지우기까지 끝냅니다.</p>
   <span class="safe">파일은 이 PC 밖으로 나가지 않아요. 브라우저 안에서만 읽습니다.</span>
   <div class="modes" id="modes"></div>
@@ -361,12 +361,15 @@ const DOCX=['hwp','hwpx','doc','docx','pdf','xls','xlsx','ppt','pptx','txt'];
 const UNREAD_DIR='내용못읽은파일';
 const HWPX_URL='https://www.hancom.com/support/downloadCenter/download';
 const unreadDoc=f=>f.task==='기타'&&DOCX.includes(f.ext)&&unread(f)&&!!f.pii;
+const CURR='교육과정 편성·운영';
 const DOC_CAT=new Set(['hwp','office','pdf','text']),MEDIA_CAT=new Set(['img','video','audio']);
 function destDir(f){
   // 문서만 부서·업무로 정리하고, 사진·영상은 학년도별로, 나머지는 종류별로 모은다
   if(MEDIA_CAT.has(f.cat))return '사진·영상/'+ORG.clean(ORG.period(f.date,'year'));
   if(!DOC_CAT.has(f.cat))return '그 밖의 파일/'+ORG.clean(CATNAME[f.cat]||'기타');
   // 수업자료·시험지는 부서 폴더 말고 맨 위에 교과별로 모은다
+  // 교육과정은 부서 업무가 아니라 수업의 바탕이라 맨 위 '교육과정' 폴더에 학년도별로 모은다
+  if(f.task===CURR)return '교육과정/'+ORG.clean(ORG.period(f.date,'year'));
   if(f.task==='수업자료'||f.task==='시험지')return f.task+'/'+ORG.clean(ORG.subjectOf(f.name,f.path,f.ctext))+'/'+ORG.clean(ORG.period(f.date,'year'));
   if(unreadDoc(f)){const d=f.path.split('/').slice(0,-1).map(x=>ORG.clean(x)).join('/');return UNREAD_DIR+(d?'/'+d:'')}
   return ORG.folderOf(f,opt.unit,opt.order.split(','));
@@ -506,8 +509,8 @@ function viewEasy(){
   const piiLeft=pii.filter(f=>f.dir),piiScr=pii.filter(f=>!f.dir&&f.kind),piiHand=pii.filter(f=>!f.dir&&!f.kind);
   const card=(no,title,state,body)=>`<section class="ec ${state}"><h2><span class="no">${state==='dn'?'✓':no}</span>${title}</h2>${body}</section>`;
   const docs=take.filter(f=>live(f)&&DOC_CAT.has(f.cat)),media=take.filter(f=>MEDIA_CAT.has(f.cat)),others=take.filter(f=>!DOC_CAT.has(f.cat)&&!MEDIA_CAT.has(f.cat));
-  const isClass=f=>f.task==='수업자료'||f.task==='시험지';
-  const lessons=docs.filter(f=>f.task==='수업자료'),exams=docs.filter(f=>f.task==='시험지'),work=docs.filter(f=>!isClass(f));
+  const isClass=f=>f.task==='수업자료'||f.task==='시험지'||f.task===CURR;
+  const curr=docs.filter(f=>f.task===CURR),lessons=docs.filter(f=>f.task==='수업자료'),exams=docs.filter(f=>f.task==='시험지'),work=docs.filter(f=>!isClass(f));
   const bySubj=L=>{const c={};for(const f of L){const k=ORG.subjectOf(f.name,f.path,f.ctext);c[k]=(c[k]||0)+1}return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,v])=>`${esc(k)} ${v}`).join(', ')};
   const depts={};for(const f of work)depts[f.dept]=(depts[f.dept]||0)+1;
   const topD=Object.entries(depts).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([d,c])=>`${esc(d)} ${c}`).join(', ');
@@ -522,6 +525,7 @@ function viewEasy(){
    :scanning?`<p>파일 안에 개인정보가 있는지 살펴보는 중이에요… <b id="scanN">${pctOf(scan.i,scan.n)}% (${scan.i.toLocaleString()} / ${scan.n.toLocaleString()})</b></p><p class="note">위쪽 막대에서 남은 시간을 볼 수 있어요. 다른 일을 하다 와도 돼요(이 창은 닫지 마세요).</p>`
    :`<ul class="sum">
      <li>📄 업무 문서 <b>${work.length}</b>개 → 부서·업무·학년도 폴더로 정리${topD?` <span class="note">(${topD} …)</span>`:''}</li>
+     ${curr.length?`<li>🗓 교육과정 <b>${curr.length}</b>개 → '교육과정' 폴더에 학년도별로</li>`:''}
      ${lessons.length?`<li>📚 수업자료 <b>${lessons.length}</b>개 → '수업자료' 폴더에 교과별로 <span class="note">(${bySubj(lessons)})</span></li>`:''}
      ${exams.length?`<li>📝 시험지 <b>${exams.length}</b>개 → '시험지' 폴더에 교과별로 <span class="note">(${bySubj(exams)})</span></li>`:''}
      ${media.length?`<li>🖼 사진·영상 <b>${media.length}</b>개 → '사진·영상' 폴더에 학년도별로</li>`:''}
