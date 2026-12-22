@@ -113,7 +113,7 @@ button.big.done{border-color:var(--take);color:var(--take)}
 </head>
 <body>
 <div class="band"><div class="wrap">
-  <h1>PC 이사 도우미 <small style="font-size:13px;font-weight:400;opacity:.7">버전 12.22-8</small></h1>
+  <h1>PC 이사 도우미 <small style="font-size:13px;font-weight:400;opacity:.7">버전 12.22-10</small></h1>
   <p class="lead">학년말 교실 PC를 비우기 전에, 버튼 네 개로 정리 → 백업 → 지우기까지 끝냅니다.</p>
   <span class="safe">파일은 이 PC 밖으로 나가지 않아요. 브라우저 안에서만 읽습니다.</span>
   <div class="modes" id="modes"></div>
@@ -125,6 +125,7 @@ button.big.done{border-color:var(--take);color:var(--take)}
 <div class="band" style="padding-top:0"><div class="wrap" id="view"></div></div>
 
 <input type="file" id="dirInput" webkitdirectory multiple hidden>
+<input type="file" id="bjFile" hidden accept=".hwp,.hwpx,.xlsx,.xls,.csv,.txt,.docx,.pdf">
 <input type="file" id="mtFiles" multiple hidden accept=".hwp,.hwpx,.doc,.docx,.pdf,.xls,.xlsx,.ppt,.pptx,.txt">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="pii.js"></script>
@@ -140,7 +141,7 @@ const OWN=/^(PC정리_|PC백업_|AI용_|인증서백업_|가져갈것$|학교에
 const SKIP=/^(appdata|node_modules|\.git|\$recycle\.bin|system volume information|windows|program files.*)$/i;
 const STEPS=['1. 찾기','2. 정리','3. 분류','4. 백업','5. 지우기'];
 const UNITS={year:'학년도',term:'학년도·학기',month:'연·월'};
-const ORDERS={'dept,task,date':'부서 › 업무 › 날짜','task,date':'업무 › 날짜','dept,date,task':'부서 › 날짜 › 업무','date,dept,task':'날짜 › 부서 › 업무'};
+const ORDERS={'task,date':'업무 › 날짜','dept,task,date':'부서 › 업무 › 날짜','dept,date,task':'부서 › 날짜 › 업무','date,dept,task':'날짜 › 부서 › 업무'};
 const CHECK=[
  ['정리 전 확인',[
   ['백업한 파일을 실제로 열어 봤나요?','USB·외장하드에 복사한 파일 중 몇 개를 열어 깨지지 않았는지 확인합니다.'],
@@ -170,7 +171,7 @@ const fmt=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(0)+' KB':b<1073741824?(b/1
 const day=t=>{const d=new Date(t);return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`};
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('pcisa_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('pcisa_'+k,JSON.stringify(v))}catch(e){}}};
 let saved=store.get('buckets',{}),checks=store.get('checks',{});
-let deptMap=store.get('deptMap',{}),deptOpen=false;
+let deptMap=store.get('deptMap',{}),deptOpen=false,bjMsg='',bjInfo=store.get('bj',null);
 // 내 업무: 선생님이 업무 이름을 적고 그 업무 파일을 넣으면 제목·자주 나오는 낱말을 뽑아 분류에 쓴다
 // 배운 낱말은 이 PC(브라우저)에만 저장하고 어디로도 보내지 않는다
 let mytasks=store.get('mytasks',[]),mtDraft=null,mtOpen=false,mtMsg='',mtForm={task:'',dept:''},gxCache=null;
@@ -197,7 +198,10 @@ function reguess(){
 }
 let mode=store.get('mode','easy'),easy={dirs:[],backup:null,msg:''};
 // 정리 단계: vers = 비슷한 파일 묶음에서 고른 결과(1 남김, 0 옛 버전), meta = 직접 고친 부서·업무
-let vers=store.get('vers',{}),meta=store.get('meta',{}),opt=Object.assign({unit:'year',layout:'org',order:'dept,task,date'},store.get('opt',{}));
+let vers=store.get('vers',{}),meta=store.get('meta',{}),opt=Object.assign({unit:'year',layout:'org',order:'task,date'},store.get('opt',{}));
+// 부서는 학교마다 3~12개로 이름도 묶음도 달라서 기본은 업무 › 학년도. 예전 기본값(부서 › 업무 › 날짜)을 쓰던 사람도 한 번 바꿔 준다
+if(!opt.v2){if(opt.order==='dept,task,date')opt.order='task,date';opt.v2=1}
+const useDept=()=>opt.order.split(',').includes('dept');
 let tidy={sub:0,gi:0,q:'',dept:'all',task:'all'},groups=null,picks=new Map(),osel=new Set();
 const live=f=>vers[f.id]!==0;
 const per=f=>window.ORG?ORG.period(f.date,opt.unit):day(f.mtime);
@@ -236,6 +240,7 @@ async function pickFolder(){
   }
   waitUpload();$('#dirInput').click();
 }
+$('#bjFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)bjRead(f)});
 $('#mtFiles').addEventListener('change',e=>{const L=[...e.target.files];e.target.value='';if(L.length)mtRead(L)});
 $('#dirInput').addEventListener('cancel',()=>{pendKind='';render()});
 $('#dirInput').addEventListener('change',async e=>{
@@ -512,7 +517,7 @@ function viewEasy(){
   const isClass=f=>f.task==='수업자료'||f.task==='시험지'||f.task===CURR;
   const curr=docs.filter(f=>f.task===CURR),lessons=docs.filter(f=>f.task==='수업자료'),exams=docs.filter(f=>f.task==='시험지'),work=docs.filter(f=>!isClass(f));
   const bySubj=L=>{const c={};for(const f of L){const k=ORG.subjectOf(f.name,f.path,f.ctext);c[k]=(c[k]||0)+1}return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,v])=>`${esc(k)} ${v}`).join(', ')};
-  const depts={};for(const f of work)depts[f.dept]=(depts[f.dept]||0)+1;
+  const depts={};for(const f of work){const k=useDept()?f.dept:f.task;depts[k]=(depts[k]||0)+1}
   const topD=Object.entries(depts).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([d,c])=>`${esc(d)} ${c}`).join(', ');
   const kinds=[['desktop','바탕화면'],['documents','문서'],['downloads','다운로드']];
   return `<div class="easy">
@@ -524,7 +529,7 @@ function viewEasy(){
    !n?'<p class="note">1번을 먼저 하세요.</p>'
    :scanning?`<p>파일 안에 개인정보가 있는지 살펴보는 중이에요… <b id="scanN">${pctOf(scan.i,scan.n)}% (${scan.i.toLocaleString()} / ${scan.n.toLocaleString()})</b></p><p class="note">위쪽 막대에서 남은 시간을 볼 수 있어요. 다른 일을 하다 와도 돼요(이 창은 닫지 마세요).</p>`
    :`<ul class="sum">
-     <li>📄 업무 문서 <b>${work.length}</b>개 → 부서·업무·학년도 폴더로 정리${topD?` <span class="note">(${topD} …)</span>`:''}</li>
+     <li>📄 업무 문서 <b>${work.length}</b>개 → ${useDept()?'부서·업무·학년도':'업무·학년도'} 폴더로 정리${topD?` <span class="note">(${topD} …)</span>`:''}</li>
      ${curr.length?`<li>🗓 교육과정 <b>${curr.length}</b>개 → '교육과정/교육과정 계획'에 학년도별로</li>`:''}
      ${lessons.length?`<li>📚 수업자료 <b>${lessons.length}</b>개 → '교육과정/수업자료'에 교과별로 <span class="note">(${bySubj(lessons)})</span></li>`:''}
      ${exams.length?`<li>📝 시험지 <b>${exams.length}</b>개 → '교육과정/시험지'에 교과별로 <span class="note">(${bySubj(exams)})</span></li>`:''}
@@ -534,7 +539,8 @@ function viewEasy(){
      <li>🔒 개인정보가 보이는 파일 <b>${pii.length}</b>개 → 백업하지 않고 4번에서 지움</li></ul>
     ${convNote()}
     ${viewMyTasks()}
-    <div class="row"><button class="b" id="easyFix">자세히 보고 고치기</button><button class="b" id="easyDept">우리 학교 부서 이름 맞추기${Object.keys(deptMap).length?' ✓':''}</button></div>`)}
+    <div class="row"><button class="b" id="easyFix">자세히 보고 고치기</button><label class="note" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="useDept"${useDept()?' checked':''}> 부서 폴더도 만들기</label>${useDept()?`<button class="b" data-bj="1">📋 업무분장표로 부서 맞추기${bjInfo?' ✓':''}</button><button class="b" id="easyDept">부서 이름 직접 맞추기${Object.keys(deptMap).length?' ✓':''}</button>`:''}</div>
+    ${bjMsg&&mode!=='full'?bjMsg.replace('아래 표에서','[우리 학교 부서 이름 맞추기]에서'):''}`)}
   ${card(3,'USB에 백업',!ready?'off':backed?'dn':'',
    !ready?'<p class="note">2번이 끝나면 할 수 있어요.</p>'
    :`<p class="note">USB나 외장하드를 꽂고 버튼을 누른 뒤, USB를 골라 <b>폴더 선택</b> → <b>변경 내용 저장</b>을 누르세요. <b>${esc(easyTop())}</b> 폴더가 만들어지고, 이미 있는 파일은 덮어쓰지 않아요.</p>
@@ -724,12 +730,46 @@ function mtSave(){
 const schoolDepts=()=>[...new Set(ORG.TASKS.map(t=>deptMap[t[0]]||t[1]))].filter(d=>d!=='학년부').concat('1~6학년');
 function viewDeptMap(){
   const changed=Object.keys(deptMap).length;
-  return `<details class="glist"${deptOpen?' open':''} id="dmBox"><summary>우리 학교 부서 이름 맞추기${changed?` (${changed}개 바꿈)`:' — 학교마다 이름이 다르면 한 번만 맞춰 두세요'}</summary>
+  return `<details class="glist"${deptOpen?' open':''} id="dmBox"><summary>우리 학교 부서 이름 맞추기${changed?` (${changed}개 바꿈)`:' — 부서 폴더를 쓸 때만 필요해요'}</summary>
+   <div class="row"><button class="b p" data-bj="1">📋 업무분장표 파일 넣기</button><span class="note">${bjInfo?`넣은 분장표: ${esc(bjInfo.name)} (${esc(bjInfo.d)})`:'한글·엑셀·PDF 파일. 업무마다 맡은 부서를 읽어 아래 표를 채워요. 파일은 PC 밖으로 나가지 않아요.'}</span></div>
+   ${bjMsg}
    <p class="note">업무마다 우리 학교에서 맡는 부서를 고르거나 적으세요. 폴더 이름에 이미 부서가 있는 파일과 표에서 직접 고친 파일은 그대로 둬요. '학년부'로 두면 파일에 보이는 학년(예: 6학년)으로 나눠요.</p>
    <div class="scroll" style="max-height:45vh"><table><thead><tr><th>업무</th><th>우리 학교 부서</th></tr></thead><tbody>
    ${ORG.TASKS.map(([t,d])=>`<tr><td>${esc(t)}</td><td style="width:14em"><input type="text" list="dmList" data-dm="${esc(t)}" value="${esc(deptMap[t]||d)}" aria-label="${esc(t)} 부서"></td></tr>`).join('')}
    </tbody></table></div>
    <div class="row" style="margin-top:8px"><button class="b" id="dmReset"${changed?'':' disabled'}>기본값으로</button></div></details>`;
+}
+// ---------- 업무분장표 넣기 ----------
+// 분장표에서 '업무 → 부서'만 뽑아 부서 이름 맞추기에 넣는다. 사람 이름 등 다른 내용은 저장하지 않는다
+async function bjText(file){
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  if(ext==='xlsx'&&window.JSZip){
+    // 엑셀은 칸을 행 순서대로 읽는다(공유 문자열 순서로 읽으면 부서와 업무가 어긋난다)
+    const zip=await JSZip.loadAsync(await file.arrayBuffer());
+    const ss=[],sx=zip.file('xl/sharedStrings.xml');
+    if(sx)for(const m of (await sx.async('string')).matchAll(/<si>([\s\S]*?)<\/si>/g))ss.push(PII.stripXml(m[1]).replace(/\n/g,' ').trim());
+    const sheets=Object.keys(zip.files).filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a,b)=>parseInt(a.replace(/\D/g,''))-parseInt(b.replace(/\D/g,'')));
+    const out=[];
+    for(const n of sheets)for(const c of (await zip.file(n).async('string')).matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
+      const a=c[1],body=c[2]||'',v=body.match(/<v>([\s\S]*?)<\/v>/);
+      const t=/t="s"/.test(a)&&v?ss[+v[1]]||'':/t="inlineStr"/.test(a)?PII.stripXml(body):v?v[1]:'';
+      if(t.trim())out.push(t.trim());
+    }
+    return out.join('\n');
+  }
+  const r=await PII.extractText(file,ext);
+  return r.text||'';
+}
+async function bjRead(file){
+  bjMsg='<p class="note">업무분장표를 읽는 중…</p>';deptOpen=true;render();
+  let r;
+  try{r=ORG.parseBunjang(await bjText(file))}catch(e){r={map:{},depts:[],hits:0}}
+  const n=Object.keys(r.map).length;
+  if(!n){bjMsg=`<div class="warn">'${esc(file.name)}'에서 부서 이름(○○부)을 찾지 못했어요. 업무명만 적힌 분장표는 부서를 맞출 수 없어요. 이때는 부서 폴더를 끄고 업무 › 학년도로 정리하는 것을 추천해요. 한글 파일이 안 읽히면 HWPX나 PDF로 저장해서 넣어 보세요.</div>`;render();return}
+  deptMap=Object.assign({},deptMap,r.map);
+  bjInfo={name:file.name,depts:r.depts,n,d:day(Date.now())};store.set('bj',bjInfo);
+  bjMsg=`<div class="ok">업무분장표에서 부서 ${r.depts.length}개(${r.depts.slice(0,8).map(esc).join(', ')}${r.depts.length>8?' …':''})를 찾아 업무 ${n}개의 부서를 맞췄어요. 분장표에 없는 업무는 기본 부서 그대로예요. 아래 표에서 확인하고 고칠 수 있어요.</div>`;
+  applyDeptMap();
 }
 function applyDeptMap(){
   gxCache=null;
@@ -1082,7 +1122,8 @@ document.addEventListener('click',e=>{
   else if(t.id==='mtCancel'){mtDraft=null;render()}
   else if(t.dataset.mtw!==undefined){mtDraft.words=mtDraft.words.filter(w=>w!==t.dataset.mtw);render()}
   else if(t.dataset.mtdel!==undefined){const x=mytasks[+t.dataset.mtdel];if(x&&confirm(`'${x.task}' 업무를 지울까요?`)){mytasks.splice(+t.dataset.mtdel,1);store.set('mytasks',mytasks);reguess();render()}}
-  else if(t.id==='dmReset'){deptMap={};deptOpen=true;applyDeptMap()}
+  else if(t.dataset&&t.dataset.bj){$('#bjFile').click()}
+  else if(t.id==='dmReset'){bjInfo=null;bjMsg='';store.set('bj',null);deptMap={};deptOpen=true;applyDeptMap()}
   else if(t.id==='easyDept'){mode='full';step=1;tidy.sub=1;deptOpen=true;store.set('mode',mode);render();setTimeout(()=>{const b=$('#dmBox');b&&b.scrollIntoView({behavior:'smooth'})},50)}
   else if(t.id==='toAI')makeAI();
   else if(t.id==='aiZip')aiZip();
@@ -1109,6 +1150,7 @@ document.addEventListener('change',e=>{
   else if(t.dataset.md!==undefined&&t.value.trim())setMeta([t.dataset.md],{dept:t.value.trim()});
   else if(t.dataset.mt!==undefined&&t.value.trim())setMeta([t.dataset.mt],{task:t.value.trim()});
   else if(t.id==='odept'||t.id==='otask'){tidy[t.id.slice(1)]=t.value;render()}
+  else if(t.id==='useDept'){opt.order=t.checked?'dept,task,date':'task,date';store.set('opt',opt);render()}
   else if(t.id==='unit'||t.id==='order'||t.name==='layout'){opt[t.name==='layout'?'layout':t.id]=t.value;store.set('opt',opt);render()}
   else if(t.dataset.ck){checks[t.dataset.ck]=t.checked;store.set('checks',checks);t.closest('li').classList.toggle('done',t.checked)}
 });

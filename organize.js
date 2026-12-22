@@ -230,6 +230,99 @@
     return '교과 모름';
   }
 
+  // ---------- 업무분장표 읽기 ----------
+  /* 분장표 글자에서 '부서 칸'을 만나면 그 뒤에 나오는 업무 문구를 그 부서의 일로 센다.
+     칸·문단·줄·쉼표 하나하나를 한 덩어리로 보고, 덩어리의 첫 낱말이 부서 이름(○○부, 행정실 등, N학년)이면 지금 부서를 바꾼다.
+     업무는 유형 낱말로 찾는데, 긴 낱말이 먼저 자리를 차지한다('학교폭력예방교육' 안의 '학교폭력'은 다시 세지 않음).
+     반환: { map: {업무: 부서}, depts: [부서…], hits: 센 횟수 } — 사람 이름 같은 다른 내용은 쓰지도 남기지도 않는다 */
+  const DEPT_NOT = new Set(['교육부', '일부', '내부', '외부', '전부', '세부', '본부', '간부', '각부', '상부', '하부', '담당부', '학부', '해당부', '소속부', '주관부', '전담부', '협조부', '관련부', '행정안전부', '보건복지부', '여성가족부', '학생부', '생기부', '장부', '대장부', '교육기부', '거부', '등교거부', '등록부', '기록부']);
+  // 운동부·방송부 같은 학생 동아리, ○○기록부 같은 서류는 부서가 아니다
+  const CLUB = /(축구|야구|농구|배구|육상|유도|태권도|씨름|수영|탁구|배드민턴|핸드볼|피구|줄넘기|체조|운동|방송|도서|합창|관현악|오케스트라|밴드|댄스|기자|미술|과학|발명|로봇|영재)부$|기록부$|대장부$|기부$|명부$|배부$|분부$/;
+  // 교무실·상담실·위클래스는 '특별실 관리' 칸에 자주 나오는 방 이름이라 부서로 보지 않는다
+  const ROOM_DEPT = /^(행정실|보건실|급식실)$/;
+  const OWN_TASKS = new Set(['수업자료', '시험지', '학급운영', '가정통신문']);
+  const ROLE = /^(부장|교사|교감|교장|담당|담당자|총괄|관리|관리자|통할|실무사|교무실무사|행정사|교무행정사|지원사|수석|수석교사|보건교사|영양교사|사서|사서교사|상담교사|전문상담교사|기간제|강사|비고|순|구분|직|직위|학반|성명|교사명|소속|담임|전담|계|부|부서|부서명|업무|업무명|업무내용|세부업무|내용|특별실|업무분장|분야|교과전담|교과|특수|영양|보건|학교장|교원장|관리|비교과|업무내용)$/;
+  const DEPT_STEM = /^(교무|교육|연구|생활|학생|과학|정보|체육|진로|문화|예술|예체능|인성|안전|미래|기초|특수|방과후|늘봄|돌봄|복지|혁신|수업|학력|통합|유치원|행정|기획|창의|에듀|디지털|보건|상담|학교|인권|민주|자치|급식|평가|글로벌|국제|독서|환경|생태|행복|꿈|마을|지역|공동체|협력|나눔|배움|teach)/;
+  const isDept = w => w.length >= 3 && w.length <= 10 && /^[가-힣]+부$/.test(w) && !DEPT_NOT.has(w) && !CLUB.test(w) && !/^[1-6]?학년부$/.test(w);
+  function parseBunjang(text) {
+    const words = [];
+    for (const [task, , ws] of TASKS) if (!OWN_TASKS.has(task)) for (const w of ws) words.push([w, task]);
+    words.sort((a, b) => b[0].length - a[0].length);
+    const tasksIn = line => {
+      const used = new Uint8Array(line.length), got = new Set();
+      for (const [w, task] of words) {
+        let k = line.indexOf(w);
+        while (k >= 0) {
+          let free = false;
+          for (let i = k; i < k + w.length; i++) if (!used[i]) { free = true; break }
+          if (free) { for (let i = k; i < k + w.length; i++) used[i] = 1; got.add(task) }
+          k = line.indexOf(w, k + w.length);
+        }
+      }
+      return got;
+    };
+    // 칸 나누기: 줄(한글·엑셀 칸)과, PDF에서 칸 사이에 생기는 넓은 띄어쓰기
+    const cells = String(text || '').normalize('NFC').replace(/[‣•◦▪■□◆◇○●※]|[①-⑳㉑-㉟]/g, ' ').split(/\r?\n|\t| {3,}/).map(c => c.trim()).filter(Boolean);
+    // 1) 칸마다 부서·업무명·내용 가리기. 이름·직위·학반·숫자 칸은 보지 않는다
+    const items = [];
+    let frag = [];
+    const flushFrag = () => { frag = [] };
+    let prevW = '';
+    for (const c of cells) {
+      const w = c.replace(/\s+/g, '');
+      // 학년부장 칸(1학년부장, '6학년' 다음 '부장')부터는 학년 업무라 앞 부서에 넣지 않는다
+      const gradeHead = /^[1-6]학년부(장)?$/.test(w) || (w === '부장' && /^[1-6]학년$/.test(prevW));
+      prevW = w;
+      if (gradeHead) { items.push({ grade: true }); frag = []; continue }
+      // 세로로 한 글자씩 쓴 부서(교/무/기/획/부, 교무/기획/부)는 이어 붙인다
+      if (/^[가-힣]{1,3}$/.test(w)) {
+        frag.push(w); if (frag.length > 8) frag.shift();
+        let found = false;
+        // 앞 칸(학년·영어 같은 다른 칸)까지 붙지 않게, 흔한 부서 첫머리로 시작하는 가장 긴 것을 고른다
+        for (let k = 0; k < frag.length; k++) { const t = frag.slice(k).join(''); if (t.length > w.length && (isDept(t) || ROOM_DEPT.test(t)) && DEPT_STEM.test(t)) { items.push({ dept: t }); frag = []; found = true; break } }
+        if (!found && (isDept(w) || ROOM_DEPT.test(w))) { items.push({ dept: w }); frag = []; found = true }
+        if (!found && w.length >= 2 && !ROLE.test(w) && !nameLike(w)) items.push({ label: w });
+        continue;
+      }
+      flushFrag();
+      const head = w.replace(/[()\[\]0-9.,:：]+$/g, '');
+      const bj = w.match(/\(?([가-힣]{2,8})부장\)?/);
+      if (isDept(head) || ROOM_DEPT.test(head)) { items.push({ dept: head }); continue }
+      if (bj && !/학년$/.test(bj[1]) && isDept(bj[1] + '부')) { items.push({ dept: bj[1] + '부' }); if (w.length <= bj[0].length + 2) continue }
+      if (/^[\d\s.,\-~()\/·:]+$/.test(c) || /^[○0oO]{2,4}$/i.test(w) || ROLE.test(w) || /^[1-6]-\d+$/.test(w) || /^\(?[\d,]+\)?$/.test(w)) continue;
+      if (nameLike(w) || /^[○0O]{3}/.test(w)) continue;
+      const long = w.length > 14 || /[,，\/、]/.test(c);
+      if (!long && w.length >= 2) { if (!/^[가-힣A-Za-z]/.test(w)) continue; items.push({ label: w.replace(/[\dⅠⅡⅢⅣ\-]+$/, '') || w }); continue }
+      items.push({ content: w.toLowerCase() });
+    }
+    // 2) 부서가 둘 넘게 보이면 부서로, 아니면 업무명(학교가 쓰는 업무 이름)으로 묶는다
+    const deptSet = new Set(items.filter(x => x.dept && /부$/.test(x.dept)).map(x => x.dept));
+    const byDept = deptSet.size >= 2;
+    const count = {}, units = new Set();
+    let cur = null, label = null, hits = 0;
+    const add = (task, u) => { ((count[task] = count[task] || {})[u] = (count[task][u] || 0) + 1); hits++; units.add(u) };
+    for (const it of items) {
+      if (it.dept) { cur = it.dept; continue }
+      if (it.grade) { if (byDept) cur = null; continue }
+      if (it.label) {
+        label = it.label;
+        const lt = tasksIn(it.label.toLowerCase());
+        const u = byDept ? cur : label;
+        if (u) for (const t of lt) add(t, u);
+        continue;
+      }
+      const u = byDept ? cur : label;
+      if (!u) continue;
+      // 업무명 칸이 학년이면(1학년 등) 그 칸은 학년 업무 묶음이라 건너뛴다
+      if (!byDept && /^[1-6]학년$/.test(u)) continue;
+      for (const t of tasksIn(it.content)) add(t, u);
+    }
+    const map = {};
+    for (const [task, c] of Object.entries(count)) map[task] = Object.entries(c).sort((a, b) => b[1] - a[1])[0][0];
+    const used = [...new Set(Object.values(map))];
+    return { map: byDept ? map : {}, depts: byDept ? used : [], by: byDept ? 'dept' : 'label', hits };
+  }
+
   // ---------- 공문 읽기 ----------
   // 공문 끝의 "시행 처리과명-일련번호 (시행일)" 줄. 교육청마다 과 이름은 달라도 핵심 낱말은 같다
   const PROC_MAP = [
@@ -425,7 +518,7 @@
     });
   }
 
-  const api = { subjectOf, SUBJECTS, tokens, topWords, maskNames, cleanTitle, nameLike, STOP, parseGongmun, resolveDept, DEPT_NAMES, TASK_DEPT, stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
+  const api = { parseBunjang, subjectOf, SUBJECTS, tokens, topWords, maskNames, cleanTitle, nameLike, STOP, parseGongmun, resolveDept, DEPT_NAMES, TASK_DEPT, stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORG = api;
 })(typeof window !== 'undefined' ? window : globalThis);
