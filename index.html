@@ -168,11 +168,10 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('pcisa_'+k))??d
 let saved=store.get('buckets',{}),checks=store.get('checks',{});
 let deptMap=store.get('deptMap',{}),deptOpen=false;
 // 내 업무: 선생님이 업무 이름을 적고 그 업무 파일을 넣으면 제목·자주 나오는 낱말을 뽑아 분류에 쓴다
-// 모으는 곳(구글 Apps Script 웹앱 주소). 비워 두면 보내기·불러오기를 하지 않는다
-const COLLECT_URL='';
-let mytasks=store.get('mytasks',[]),shared=store.get('shared',[]),mtDraft=null,mtOpen=false,mtMsg='',mtForm={task:'',dept:''},gxCache=null;
+// 배운 낱말은 이 PC(브라우저)에만 저장하고 어디로도 보내지 않는다
+let mytasks=store.get('mytasks',[]),mtDraft=null,mtOpen=false,mtMsg='',mtForm={task:'',dept:''},gxCache=null;
 const nows=s=>String(s||'').normalize('NFC').replace(/\s+/g,'');
-const taskList=()=>[...mytasks.map(t=>[t.task,t.dept||'',t.words]),...shared.filter(x=>!mytasks.some(t=>t.task===x.task)).map(x=>[x.task,'',x.words])];
+const taskList=()=>mytasks.map(t=>[t.task,t.dept||'',t.words]);
 // 업무 이름만으로 기본 업무를 짐작해 부서를 정한다(모르면 '내 업무')
 const deptOfName=t=>{const g=ORG.guess('',t,'',deptMap);return g.task!=='기타'?g.dept:'내 업무'};
 function gxArgs(){
@@ -632,8 +631,8 @@ function viewMyTasks(){
   const chips=(ws,key)=>ws.map(w=>`<span class="chip">${esc(w)} <button class="x" data-${key}="${esc(w)}" aria-label="${esc(w)} 빼기">×</button></span>`).join(' ');
   const d=mtDraft;
   return `<details class="glist"${mtOpen?' open':''} id="mtBox"><summary>내 업무 알려주기${mytasks.length?` (${mytasks.length}개 알려 줌)`:' — 업무 이름과 그 업무 파일을 넣으면 더 정확하게 나눠요'}</summary>
-   <p class="note">업무 이름을 적고, 그 업무의 계획서·공문 같은 파일을 몇 개 넣으세요. 파일 제목과 자주 나오는 낱말 10개를 뽑아, 그 낱말이 많이 나오는 문서를 이 업무로 보내요. 어느 문서에나 나오는 낱말(학교, 계획, 운영 등)과 사람 이름처럼 보이는 낱말은 빼요. 개인정보가 보이는 파일에서는 낱말을 뽑지 않아요.</p>
-   ${mytasks.length?`<table><tbody>${mytasks.map((t,i)=>`<tr><td><b>${esc(t.task)}</b><div class="note">${esc(t.dept||deptOfName(t.task))}</div></td><td>${t.words.map(w=>`<span class="chip">${esc(w)}</span>`).join(' ')}</td><td class="num">${COLLECT_URL&&!t.sent?`<button class="b" data-mtsend="${i}">함께 쓰기로 보내기</button> `:t.sent?'<span class="note">보냄</span> ':''}<button class="b" data-mtdel="${i}">지우기</button></td></tr>`).join('')}</tbody></table>`:''}
+   <p class="note">업무 이름을 적고, 그 업무의 계획서·공문 같은 파일을 몇 개 넣으세요. 파일 제목과 자주 나오는 낱말 10개를 뽑아, 그 낱말이 많이 나오는 문서를 이 업무로 보내요. 어느 문서에나 나오는 낱말(학교, 계획, 운영 등)과 사람 이름처럼 보이는 낱말은 빼요. 개인정보가 보이는 파일에서는 낱말을 뽑지 않아요. 뽑은 낱말은 이 PC에만 저장돼요.</p>
+   ${mytasks.length?`<table><tbody>${mytasks.map((t,i)=>`<tr><td><b>${esc(t.task)}</b><div class="note">${esc(t.dept||deptOfName(t.task))}</div></td><td>${t.words.map(w=>`<span class="chip">${esc(w)}</span>`).join(' ')}</td><td class="num"><button class="b" data-mtdel="${i}">지우기</button></td></tr>`).join('')}</tbody></table>`:''}
    <div class="row" style="margin-top:8px"><span style="width:15em"><input type="text" id="mtTask" list="mtTasks" placeholder="업무 이름 (예: 현장체험학습)" value="${esc(mtForm.task)}" autocomplete="off"></span>
     <span style="width:12em"><input type="text" id="mtDept" list="dmList" placeholder="부서 (모르면 비워 두기)" value="${esc(mtForm.dept)}" autocomplete="off"></span>
     <button class="b p" id="mtAdd">이 업무 파일 넣기</button></div>
@@ -642,9 +641,7 @@ function viewMyTasks(){
    ${d?`<div class="ok" style="margin-top:8px"><b>${esc(d.task)}</b> — 파일 ${d.n}개에서 뽑은 낱말 (빼고 싶은 낱말은 ×)<div style="margin:6px 0">${d.words.length?chips(d.words,'mtw'):'<span class="note">뽑힌 낱말이 없어요. 다른 파일을 넣어 보세요.</span>'}</div>
      ${d.titles.length?`<div class="note">제목: ${d.titles.map(esc).join(' · ')}</div>`:''}
      ${d.skipped?`<div class="note">개인정보가 보이거나 내용을 읽지 못한 ${d.skipped}개는 뺐어요.</div>`:''}
-     ${COLLECT_URL?`<label class="note" style="display:block;margin-top:6px"><input type="checkbox" id="mtShare"${d.share?' checked':''}> 업무 이름·제목·낱말을 모아 다른 선생님들과 함께 쓰기 (위에 보이는 것만 보내고, 문서 내용과 학교·선생님 이름은 보내지 않아요)</label>`:''}
      <div class="row" style="margin-top:6px"><button class="b p" id="mtSave"${d.words.length?'':' disabled'}>저장하고 다시 나누기</button><button class="b" id="mtCancel">취소</button></div></div>`:''}
-   ${shared.length?`<p class="note">다른 선생님들이 모은 업무 ${shared.length}개도 함께 써서 나누고 있어요.</p>`:''}
    ${mtMsg}</details>`;
 }
 async function mtRead(list){
@@ -664,31 +661,19 @@ async function mtRead(list){
   const skip=new Set(Object.keys(cnt).filter(w=>cnt[w]>=2));
   let words=ORG.topWords(docs,10,skip);const key=nows(task).toLowerCase();
   if(key&&!words.includes(key))words=[key,...words].slice(0,10);
-  mtDraft={task,dept:mtForm.dept.trim(),words:docs.length?words:[],titles:docs.map(x=>ORG.cleanTitle(x.title)).filter(Boolean).slice(0,10),skipped,n:list.length,share:false};
+  mtDraft={task,dept:mtForm.dept.trim(),words:docs.length?words:[],titles:docs.map(x=>ORG.cleanTitle(x.title)).filter(Boolean).slice(0,10),skipped,n:list.length};
   mtMsg='';mtOpen=true;render();
-}
-function mtSend(t){
-  if(!COLLECT_URL)return Promise.resolve();
-  return fetch(COLLECT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({v:1,task:t.task,words:t.words,titles:t.titles})})
-    .then(()=>{t.sent=true;store.set('mytasks',mytasks);mtMsg='<div class="ok">보냈어요. 고맙습니다.</div>';render()},()=>{mtMsg='<div class="warn">보내지 못했어요. 인터넷 연결을 확인하세요.</div>';render()});
 }
 function mtSave(){
   const d=mtDraft;if(!d||!d.words.length)return;
   const old=mytasks.find(t=>t.task===d.task);
-  const t=old?Object.assign(old,{dept:d.dept||old.dept,words:[...new Set([...d.words,...old.words])].slice(0,15),titles:[...new Set([...d.titles,...old.titles])].slice(0,20),sent:false}):{task:d.task,dept:d.dept,words:d.words,titles:d.titles};
+  const t=old?Object.assign(old,{dept:d.dept||old.dept,words:[...new Set([...d.words,...old.words])].slice(0,15),titles:[...new Set([...d.titles,...old.titles])].slice(0,20)}):{task:d.task,dept:d.dept,words:d.words,titles:d.titles};
   if(!old)mytasks.push(t);
   store.set('mytasks',mytasks);mtDraft=null;mtForm={task:'',dept:''};
   reguess();
   mtMsg=`<div class="ok">'${esc(t.task)}' 업무를 저장하고 파일을 다시 나눴어요.</div>`;
-  if(d.share)mtSend({task:t.task,words:d.words,titles:d.titles});
   render();
 }
-// 다른 선생님들이 모은 업무 낱말 불러오기 (파일 정보는 보내지 않고 받기만 한다)
-if(COLLECT_URL)fetch(COLLECT_URL).then(r=>r.json()).then(d=>{
-  const ok=x=>x&&typeof x.task==='string'&&x.task.length<=30&&Array.isArray(x.words);
-  shared=(d.tasks||[]).filter(ok).slice(0,300).map(x=>({task:x.task,words:x.words.filter(w=>typeof w==='string'&&/^[가-힣a-z]{2,12}$/.test(w)).slice(0,15)})).filter(x=>x.words.length);
-  store.set('shared',shared);reguess();render();
-}).catch(()=>{});
 
 // ---------- 우리 학교 부서 이름 ----------
 // 학교 부서 이름은 교육청이 아니라 학교마다 업무분장으로 정하므로, 업무 → 우리 학교 부서를 한 번 맞춰 둔다
@@ -1047,7 +1032,6 @@ document.addEventListener('click',e=>{
   else if(t.id==='mtCancel'){mtDraft=null;render()}
   else if(t.dataset.mtw!==undefined){mtDraft.words=mtDraft.words.filter(w=>w!==t.dataset.mtw);render()}
   else if(t.dataset.mtdel!==undefined){const x=mytasks[+t.dataset.mtdel];if(x&&confirm(`'${x.task}' 업무를 지울까요?`)){mytasks.splice(+t.dataset.mtdel,1);store.set('mytasks',mytasks);reguess();render()}}
-  else if(t.dataset.mtsend!==undefined){const x=mytasks[+t.dataset.mtsend];if(x&&confirm(`아래 내용을 보냅니다.\n업무: ${x.task}\n낱말: ${x.words.join(', ')}\n제목: ${x.titles.join(' · ')}`))mtSend(x)}
   else if(t.id==='dmReset'){deptMap={};deptOpen=true;applyDeptMap()}
   else if(t.id==='easyDept'){mode='full';step=1;tidy.sub=1;deptOpen=true;store.set('mode',mode);render();setTimeout(()=>{const b=$('#dmBox');b&&b.scrollIntoView({behavior:'smooth'})},50)}
   else if(t.id==='toAI')makeAI();
@@ -1071,7 +1055,6 @@ document.addEventListener('change',e=>{
   else if(t.dataset.osel!==undefined){t.checked?osel.add(t.dataset.osel):osel.delete(t.dataset.osel);render()}
   else if(t.id==='oall'){orgList().slice(0,500).forEach(f=>t.checked?osel.add(f.id):osel.delete(f.id));render()}
   else if(t.dataset.ho!==undefined){t.checked?hoSel.add(t.dataset.ho):hoSel.delete(t.dataset.ho);hoOpen=true;render()}
-  else if(t.id==='mtShare'){if(mtDraft)mtDraft.share=t.checked}
   else if(t.dataset.dm!==undefined){const k=t.dataset.dm,v=t.value.trim();if(!v||v===ORG.TASK_DEPT[k])delete deptMap[k];else deptMap[k]=v;deptOpen=true;applyDeptMap()}
   else if(t.dataset.md!==undefined&&t.value.trim())setMeta([t.dataset.md],{dept:t.value.trim()});
   else if(t.dataset.mt!==undefined&&t.value.trim())setMeta([t.dataset.mt],{task:t.value.trim()});
