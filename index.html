@@ -113,7 +113,7 @@ button.big.done{border-color:var(--take);color:var(--take)}
 </head>
 <body>
 <div class="band"><div class="wrap">
-  <h1>PC 이사 도우미 <small style="font-size:13px;font-weight:400;opacity:.7">버전 12.22-11</small></h1>
+  <h1>PC 이사 도우미 <small style="font-size:13px;font-weight:400;opacity:.7">버전 12.22-15</small></h1>
   <p class="lead">학년말 교실 PC를 비우기 전에, 버튼 네 개로 정리 → 백업 → 지우기까지 끝냅니다.</p>
   <span class="safe">파일은 이 PC 밖으로 나가지 않아요. 브라우저 안에서만 읽습니다.</span>
   <div class="modes" id="modes"></div>
@@ -368,7 +368,16 @@ const HWPX_URL='https://www.hancom.com/support/downloadCenter/download';
 const unreadDoc=f=>f.task==='기타'&&DOCX.includes(f.ext)&&unread(f)&&!!f.pii;
 const CURR='교육과정 편성·운영';
 const DOC_CAT=new Set(['hwp','office','pdf','text']),MEDIA_CAT=new Set(['img','video','audio']);
+// 선생님이 이미 만들어 둔 폴더(예: 문서/2025 운동회/…)는 그 이름 그대로 살린다. '새 폴더' 같은 이름만 있으면 자동 정리
+const GENERIC_DIR=/^(새\s*폴더.*|new\s*folder.*|카카오톡\s*받은\s*파일|kakaotalk.*|다운로드|downloads?|임시|temp|tmp|기타|바탕\s*화면|desktop|문서|documents|자료|백업|backup|복사본.*|\d+)$/i;
+function myDirs(f){
+  const segs=f.path.split('/').slice(1,-1);
+  if(!segs.length||segs.every(x=>GENERIC_DIR.test(x.trim())))return '';
+  return segs.map(x=>ORG.clean(x)).join('/');
+}
+const keepOf=f=>opt.keepDirs&&f.cat!=='junk'?myDirs(f):'';
 function destDir(f){
+  const kd=keepOf(f);if(kd)return '내가 정리한 폴더/'+kd;
   // 문서만 부서·업무로 정리하고, 사진·영상은 학년도별로, 나머지는 종류별로 모은다
   if(MEDIA_CAT.has(f.cat))return '사진·영상/'+ORG.clean(ORG.period(f.date,'year'));
   if(!DOC_CAT.has(f.cat))return '그 밖의 파일/'+ORG.clean(CATNAME[f.cat]||'기타');
@@ -517,7 +526,8 @@ function viewEasy(){
   const bk=easy.backup,backed=!!(bk&&!bk.fail.length);
   const piiLeft=pii.filter(f=>f.dir),piiScr=pii.filter(f=>!f.dir&&f.kind),piiHand=pii.filter(f=>!f.dir&&!f.kind);
   const card=(no,title,state,body)=>`<section class="ec ${state}"><h2><span class="no">${state==='dn'?'✓':no}</span>${title}</h2>${body}</section>`;
-  const docs=take.filter(f=>live(f)&&DOC_CAT.has(f.cat)),media=take.filter(f=>MEDIA_CAT.has(f.cat)),others=take.filter(f=>!DOC_CAT.has(f.cat)&&!MEDIA_CAT.has(f.cat));
+  const kept=take.filter(f=>live(f)&&keepOf(f)),rest=opt.keepDirs?take.filter(f=>!keepOf(f)):take;
+  const docs=rest.filter(f=>live(f)&&DOC_CAT.has(f.cat)),media=rest.filter(f=>MEDIA_CAT.has(f.cat)),others=rest.filter(f=>!DOC_CAT.has(f.cat)&&!MEDIA_CAT.has(f.cat));
   const isClass=f=>f.task==='수업자료'||f.task==='시험지'||f.task===CURR;
   const curr=docs.filter(f=>f.task===CURR),lessons=docs.filter(f=>f.task==='수업자료'),exams=docs.filter(f=>f.task==='시험지'),work=docs.filter(f=>!isClass(f));
   const bySubj=L=>{const c={};for(const f of L){const k=ORG.subjectOf(f.name,f.path,f.ctext);c[k]=(c[k]||0)+1}return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,v])=>`${esc(k)} ${v}`).join(', ')};
@@ -533,6 +543,7 @@ function viewEasy(){
    !n?'<p class="note">1번을 먼저 하세요.</p>'
    :scanning?`<p>파일 안에 개인정보가 있는지 살펴보는 중이에요… <b id="scanN">${pctOf(scan.i,scan.n)}% (${scan.i.toLocaleString()} / ${scan.n.toLocaleString()})</b></p><p class="note">위쪽 막대에서 남은 시간을 볼 수 있어요. 다른 일을 하다 와도 돼요(이 창은 닫지 마세요).</p>`
    :`<ul class="sum">
+     ${kept.length?`<li>📂 내가 만든 폴더 안의 파일 <b>${kept.length}</b>개 → '내가 정리한 폴더'에 원래 폴더 이름 그대로</li>`:''}
      <li>📄 업무 문서 <b>${work.length}</b>개 → ${useDept()?'부서·업무·학년도':'업무·학년도'} 폴더로 정리${topD?` <span class="note">(${topD} …)</span>`:''}</li>
      ${curr.length?`<li>🗓 교육과정 <b>${curr.length}</b>개 → '교육과정/교육과정 계획'에 학년도별로</li>`:''}
      ${lessons.length?`<li>📚 수업자료 <b>${lessons.length}</b>개 → '교육과정/수업자료'에 교과별로 <span class="note">(${bySubj(lessons)})</span></li>`:''}
@@ -540,10 +551,10 @@ function viewEasy(){
      ${media.length?`<li>🖼 사진·영상 <b>${media.length}</b>개 → '사진·영상' 폴더에 학년도별로</li>`:''}
      ${others.length?`<li>📁 그 밖의 파일 <b>${others.length}</b>개 → '그 밖의 파일' 폴더에 종류별로</li>`:''}
      ${old.length?`<li>🗂 이름이 겹치는 옛 버전 <b>${old.length}</b>개 → '옛버전' 폴더에 따로</li>`:''}
-     <li>🔒 개인정보가 보이는 파일 <b>${pii.length}</b>개 → 백업하지 않고 4번에서 지움</li></ul>
+     <li>🔒 개인정보가 보이는 파일 <b>${pii.length}</b>개 → 백업하지 않음 (포맷 때 지워져요)</li></ul>
     ${convNote()}
     ${viewMyTasks()}
-    <div class="row"><button class="b" id="easyFix">자세히 보고 고치기</button><label class="note" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="useDept"${useDept()?' checked':''}> 부서 폴더도 만들기</label>${useDept()?`<button class="b" data-bj="1">📋 업무분장표로 부서 맞추기${bjInfo?' ✓':''}</button><button class="b" id="easyDept">부서 이름 직접 맞추기${Object.keys(deptMap).length?' ✓':''}</button>`:''}</div>
+    <div class="row"><button class="b" id="easyFix">자세히 보고 고치기</button><label class="note" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="keepDirs"${opt.keepDirs?' checked':''}> 내가 만든 폴더는 그대로</label><label class="note" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="useDept"${useDept()?' checked':''}> 부서 폴더도 만들기</label>${useDept()?`<button class="b" data-bj="1">📋 업무분장표로 부서 맞추기${bjInfo?' ✓':''}</button><button class="b" id="easyDept">부서 이름 직접 맞추기${Object.keys(deptMap).length?' ✓':''}</button>`:''}</div>
     ${bjMsg&&mode!=='full'?bjMsg.replace('아래 표에서','[우리 학교 부서 이름 맞추기]에서'):''}`)}
   ${card(3,'USB에 백업',!ready?'off':backed?'dn':'',
    !ready?'<p class="note">2번이 끝나면 할 수 있어요.</p>'
@@ -555,20 +566,17 @@ function viewEasy(){
     ${easy.msg}
     ${ready?viewHandover():''}
     ${ready?`<details class="glist"${aiOpen?' open':''} id="aiBox"><summary>AI로 더 꼼꼼히 정리하고 싶다면 (선택)</summary>${viewAI()}</details>`:''}`)}
-  ${card(4,'지우기',!backed?'off':'',
-   !backed?'<p class="note">3번 백업이 끝나야 할 수 있어요.</p>'
-   :`<p><b>가장 확실한 방법은 PC 초기화(포맷)예요.</b> 정보 담당 선생님께 해도 되는지 물어보세요. 어렵다면 아래 두 개를 누르세요.</p>
-    <div class="row" style="margin:10px 0">
-     ${piiLeft.length?`<button class="b big" id="easyDel" style="border-color:var(--del);color:var(--del)"${piiLeft.filter(f=>!dskip.has(f.id)).length?'':' disabled'}>① 개인정보 파일 ${piiLeft.filter(f=>!dskip.has(f.id)).length}개 지우기</button>`:''}
-     <button class="b big" id="getWipe"${window.WIPE?'':' disabled'}>② 남은 흔적 지우기 파일 받기</button>
-    </div>
-    ${piiLeft.length+piiScr.length?`<details><summary class="note">지울 개인정보 파일 목록 보기 (빼고 싶은 파일은 체크 해제)</summary><div class="scroll" style="max-height:35vh"><table><tbody>${[...piiLeft,...piiScr].map(f=>`<tr><td><input type="checkbox" data-dsel="${esc(f.id)}"${dskip.has(f.id)?'':' checked'}></td><td>${esc(f.name)}<div class="path">${esc(f.path)}</div>${hitLine(f)}${f.risk.length?`<div class="risk">이름에 '${esc(f.risk.join(', '))}'</div>`:''}</td></tr>`).join('')}</tbody></table></div></details>`:''}
-    ${piiScr.length?`<p class="note">바탕화면·문서·다운로드에 있는 개인정보 파일 ${piiScr.filter(f=>!dskip.has(f.id)).length}개는 ② 파일이 지워요.</p>`:''}
-    ${piiHand.length?`<p class="note">${piiHand.length}개는 이 브라우저에서 지울 수 없어 직접 지워야 해요. '자세히' › 5단계에 목록이 있어요.</p>`:''}
-    <div id="delResult">${delMsg}</div>
-    <p class="note">학교에 개인정보 파기 기록을 남겨야 하면 <button class="b" id="piiLog" style="min-height:32px;padding:3px 10px">파기 기록 받기 (엑셀)</button> 파일 이름 속 사람 이름은 가려서 적어요.</p>
-    <p class="note">② 받은 파일을 오른쪽 클릭 › <b>PowerShell에서 실행</b>. 인증서를 USB에 옮기고, 브라우저·구글·카카오톡·메신저·AI 앱 로그인 기록을 지워요. 지우기 전에 목록을 보여 주고 확인을 받아요. 이 브라우저도 닫고 실행하세요.</p>
-    <p class="note">③ 마지막으로 휴대폰에서 구글·AI 서비스의 '모든 기기 로그아웃'을 하세요. <button class="b" id="easyMore" style="min-height:32px;padding:3px 10px">자세한 순서 보기</button></p>`)}
+  ${card(4,'마무리 — 포맷 요청',!backed?'off':'',
+   !backed?'<p class="note">3번 백업이 끝나면 할 일을 알려 드려요.</p>'
+   :`<p><b>백업이 끝났어요. 이제 학교 기사님(전산 담당)께 이 PC 포맷(초기화)을 요청하세요.</b></p>
+    <p class="note">포맷하면 개인정보 파일, 브라우저·카카오톡·메신저 로그인 기록, 인증서까지 한 번에 지워져요. 이 앱은 아무것도 지우지 않아요.</p>
+    <ul class="sum">
+     <li>☐ USB의 <b>PC백업</b> 폴더를 열어 파일이 잘 열리는지 확인하기</li>
+     <li>☐ 업무용 인증서(GPKI·EPKI)가 내년에도 필요하면 USB로 따로 옮기기</li>
+     <li>☐ 기사님께 포맷 요청하기</li>
+    </ul>
+    ${pii.length?`<p class="note">개인정보가 보인 파일 ${pii.length}개는 백업하지 않았고 포맷 때 지워져요. 학교에 파기 기록을 남겨야 하면 <button class="b" id="piiLog" style="min-height:32px;padding:3px 10px">파기 기록 받기 (엑셀)</button> (파일 이름 속 사람 이름은 가려서 적어요)</p>`:''}
+    <p class="note">포맷을 할 수 없는 경우에만: <button class="b" id="easyMore" style="min-height:32px;padding:3px 10px">직접 지우는 방법 보기</button></p>`)}
   </div>`;
 }
 
@@ -1044,7 +1052,7 @@ function logDel(f,how,res){
 }
 function piiLogCsv(){
   const left=files.filter(f=>f.bucket==='del'&&!delLog.some(x=>x.k===f.path));
-  const rows=[...delLog,...left.map(f=>({d:'',name:ORG.maskNames(f.name),where:ORG.maskNames(parentOf(f.path)),what:piiKinds(f),how:dskip.has(f.id)?'파기하지 않음(제외)':'직접 삭제(Shift+Delete)',res:dskip.has(f.id)?'제외':'삭제 전'}))];
+  const rows=[...delLog,...left.map(f=>({d:'',name:ORG.maskNames(f.name),where:ORG.maskNames(parentOf(f.path)),what:piiKinds(f),how:dskip.has(f.id)?'파기하지 않음(제외)':'PC 포맷(초기화)',res:dskip.has(f.id)?'제외':'포맷 요청'}))];
   const out=[['개인정보 파일 파기 기록'],['작성일',day(Date.now())],['파기 사유','학년말 PC 정리 — 보유 목적 달성'],[],['연번','파기 일자','파일 이름','저장 위치','포함된 개인정보','파기 방법','결과','확인(서명)']]
     .concat(rows.map((x,i)=>[i+1,x.d,x.name,x.where,x.what,x.how,x.res,'']));
   save(csvBlob(out),'개인정보_파기기록_'+day(Date.now()).replace(/\./g,'')+'.csv');
@@ -1154,6 +1162,7 @@ document.addEventListener('change',e=>{
   else if(t.dataset.md!==undefined&&t.value.trim())setMeta([t.dataset.md],{dept:t.value.trim()});
   else if(t.dataset.mt!==undefined&&t.value.trim())setMeta([t.dataset.mt],{task:t.value.trim()});
   else if(t.id==='odept'||t.id==='otask'){tidy[t.id.slice(1)]=t.value;render()}
+  else if(t.id==='keepDirs'){opt.keepDirs=t.checked;store.set('opt',opt);render()}
   else if(t.id==='useDept'){opt.order=t.checked?'dept,task,date':'task,date';store.set('opt',opt);render()}
   else if(t.id==='unit'||t.id==='order'||t.name==='layout'){opt[t.name==='layout'?'layout':t.id]=t.value;store.set('opt',opt);render()}
   else if(t.dataset.ck){checks[t.dataset.ck]=t.checked;store.set('checks',checks);t.closest('li').classList.toggle('done',t.checked)}
