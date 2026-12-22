@@ -202,7 +202,9 @@
      내용은 한 번 나올 때마다 0.4점(낱말마다 최대 2점). 내용만으로 정하려면 1.2점(세 번쯤) 이상이어야 한다.
      공문이면 처리과로 짐작한 업무에 3점(처리과를 모르면 '가정통신·공문'에 1.5점).
      deptMap: { 업무: 우리 학교 부서 이름 } */
-  function guess(path, name, text, deptMap) {
+  function guess(path, name, text, deptMap, extra) {
+    // extra: 선생님이 알려 준 업무·모은 업무 [[업무, 부서, 낱말들]] — 기본 업무보다 먼저 본다
+    const list = extra && extra.length ? extra.concat(TASKS) : TASKS;
     const p = String(path).normalize('NFC').toLowerCase().replace(/\s+/g, '');
     const n = String(name).normalize('NFC').toLowerCase().replace(/\s+/g, '');
     const t = text ? String(text).slice(0, 30000).normalize('NFC').toLowerCase().replace(/\s+/g, '') : '';
@@ -211,7 +213,7 @@
     const bonus = {};
     if (gm) { if (gm.task) bonus[gm.task] = 3; else bonus['가정통신·공문'] = 1.5 }
     let best = null, bestScore = 0;
-    TASKS.forEach(([task, dept, words], i) => {
+    list.forEach(([task, dept, words], i) => {
       let base = 0, tx = 0;
       for (const w of words) {
         if (n.includes(w) || (ti && ti.includes(w))) base += 3; else if (p.includes(w)) base += 1;
@@ -226,6 +228,50 @@
     const d = resolveDept(path, name, task, deptMap);
     return { dept: d.dept, deptFrom: d.from, task, from: best ? best.from : '', gongmun: gm };
   }
+
+  // ---------- 내 업무 낱말 뽑기 ----------
+  // 어느 업무 문서에나 많이 나와서 분류에 쓸모없는 낱말
+  const STOP = new Set(('학교 학생 학생들 교육 교사 교원 선생님 계획 계획서 계획안 운영 실시 관련 담당 담당자 학부모 내용 일정 결과 사항 '
+    + '위한 위해 대한 대하여 따라 따른 경우 통해 함께 모든 해당 기타 붙임 수신 발신 시행 협조 안내 요청 제출 보고 공문 문서 자료 참고 '
+    + '목적 방법 기간 대상 장소 시간 비고 구분 학년 학급 번호 이름 성명 오전 오후 본교 우리 교내 학년도 추진 활동 프로그램 지도 참여 진행 '
+    + '관리 지원 활용 개선 향상 강화 확인 검토 결재 기안 협조자 교장 교감 부장 전결 공개 비공개 경유 수신자 참조 제목 첨부 이상 다음 아래 '
+    + '기준 현황 총괄 개요 세부 추진계획 운영계획 세부계획 시행일 접수 처리과 홈페이지 전화 전송 주소 우편번호 www http https com kr '
+    + '있음 없음 있는 없는 하는 있습니다 합니다 바랍니다 주시기 하시기 관하여 가능 필요 사용 이용 실시함 예정 완료 작성 등록 신청 '
+    + '교육청 교육지원청 교육감 교육장 학교장 초등학교 중학교 고등학교 유치원 전체 각각 정도 이후 이전 당일 매주 매월 연간').split(/\s+/));
+  const JOSA = ['에서는', '으로는', '에게서', '까지', '부터', '에서', '에게', '으로', '이며', '이고', '하며', '하고', '하여', '해서', '하는', '하기',
+    '하게', '한다', '했다', '합니다', '입니다', '됩니다', '되는', '되어', '된다', '은', '는', '이', '가', '을', '를', '의', '에', '로', '와', '과', '도', '만', '께', '별', '들'];
+  const SURNAME = new Set('김이박최정강조윤장임한오서신권황안송류전홍고문양손배백허유남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉사부'.split(''));
+  const NOUN_END = new Set('회표서부실과원비문식금자생장청교법안도소록기지물관사단제화계권품전반급력성학습적류명당대업터점선증액률결형별시'.split(''));
+  // 성씨로 시작하는 세 글자이고 끝이 흔한 명사 끝말이 아니면 사람 이름일 수 있다
+  const nameLike = w => /^[가-힣]{3}$/.test(w) && SURNAME.has(w[0]) && !NOUN_END.has(w[2]);
+  function tokens(text) {
+    const out = [];
+    for (let w of String(text || '').normalize('NFC').toLowerCase().match(/[가-힣a-z]{2,}/g) || []) {
+      for (const j of JOSA) if (w.length - j.length >= 2 && w.endsWith(j)) { w = w.slice(0, -j.length); break; }
+      if (w.length < 2 || w.length > 12 || STOP.has(w) || nameLike(w)) continue;
+      out.push(w);
+    }
+    return out;
+  }
+  /* docs: [{title, text}] → 많이 나오는 낱말 n개 (제목 낱말은 세 배, 여러 문서에 나오면 더 높게). skip: 빼야 할 낱말 */
+  function topWords(docs, n, skip) {
+    const tf = new Map(), df = new Map(), sk = skip || new Set();
+    for (const d of docs) {
+      const seen = new Set();
+      const add = (w, k) => { if (sk.has(w)) return; tf.set(w, (tf.get(w) || 0) + k); if (!seen.has(w)) { seen.add(w); df.set(w, (df.get(w) || 0) + 1) } };
+      for (const w of tokens(d.title)) add(w, 3);
+      for (const w of tokens(String(d.text || '').slice(0, 30000))) add(w, 1);
+    }
+    const N = docs.length || 1;
+    return [...tf].map(([w, c]) => [w, c * (1 + (df.get(w) || 0) / N)]).filter(([, c]) => c >= 2)
+      .sort((a, b) => b[1] - a[1]).slice(0, n || 10).map(([w]) => w);
+  }
+  /* 제목에서 사람 이름처럼 보이는 낱말과 숫자를 가린다 */
+  function maskNames(s) {
+    return String(s || '').normalize('NFC').replace(/(?<![가-힣])[가-힣]{3}(?![가-힣])/g, w => nameLike(w) ? w[0] + '○' + w[2] : w);
+  }
+  // 모으기용 제목: 사람 이름처럼 보이는 낱말과 숫자는 아예 뺀다
+  const cleanTitle = s => String(s || '').normalize('NFC').replace(/\.[^.]{1,5}$/, '').replace(/(?<![가-힣])[가-힣]{3}(?![가-힣])/g, w => nameLike(w) ? ' ' : w).replace(/\d+/g, ' ').replace(/[_\-()\[\]]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 
   // ---------- 3. 날짜 ----------
   /* 파일 이름에 날짜가 있으면 그걸, 없으면 수정한 날짜를 쓴다 */
@@ -275,7 +321,7 @@
     });
   }
 
-  const api = { parseGongmun, resolveDept, DEPT_NAMES, TASK_DEPT, stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
+  const api = { tokens, topWords, maskNames, cleanTitle, nameLike, STOP, parseGongmun, resolveDept, DEPT_NAMES, TASK_DEPT, stem, dice, similar, recommend, datedApart, guess, dateOf, period, folderOf, uniquePaths, clean, TASKS, DEPTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORG = api;
 })(typeof window !== 'undefined' ? window : globalThis);
